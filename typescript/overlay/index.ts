@@ -7,7 +7,7 @@ import { getCurrencyInfo } from '../currency/index.js';
 export class OverlayComponent {
   private static instance: OverlayComponent | null = null;
   private overlay: HTMLElement | null = null;
-  private currentTab: OverlayTab = 'news';
+  private currentTab: OverlayTab = 'info';
   private currentData: MarketData | null = null;
   private fetchController: AbortController | null = null;
   private eventListeners: Map<
@@ -32,7 +32,7 @@ export class OverlayComponent {
 
     this.abortFetch();
     this.currentData = data;
-    this.currentTab = 'news';
+    this.currentTab = 'info';
     this.populate(data);
     this.showOverlay();
   }
@@ -124,7 +124,7 @@ export class OverlayComponent {
     valueEl.textContent = `${currencyInfo.symbol}${d3.format(',.0f')(data.value / 1e6)}M`;
     numTradesEl.textContent = d3.format(',.0f')(data.numTrades);
 
-    this.switchTab('news');
+    this.switchTab('info');
   }
 
   private switchTab(tab: OverlayTab): void {
