@@ -1,5 +1,4 @@
-const CACHE_NAME = 'finmap-v2.5.0';
-const STATIC_CACHE = 'finmap-static-v2.5.0';
+const STATIC_CACHE = 'finmap-static-v2.5.1';
 const DATA_CACHE = 'finmap-data-v2.5.0';
 
 const STATIC_FILES = [
@@ -14,7 +13,7 @@ const STATIC_FILES = [
   '/images/icons/favicon.png',
   '/images/icons/ios/180.png',
   '/js/d3.v7.min.js',
-  '/js/plotly-3.7.0.min.js',
+  '/js/plotly-4.3.1.min.js',
 ];
 
 const MARKET_DATA_URLS = [
@@ -70,14 +69,16 @@ self.addEventListener('fetch', event => {
 });
 
 function isStaticAsset(url) {
+  const pathname = new URL(url).pathname;
+
   return (
-    STATIC_FILES.some(file => url.includes(file)) ||
+    STATIC_FILES.includes(pathname) ||
     url.includes('d3js.org') ||
-    url.endsWith('.js') ||
-    url.endsWith('.ts') ||
-    url.endsWith('.css') ||
-    url.endsWith('.png') ||
-    url.endsWith('.svg')
+    pathname.endsWith('.js') ||
+    pathname.endsWith('.ts') ||
+    pathname.endsWith('.css') ||
+    pathname.endsWith('.png') ||
+    pathname.endsWith('.svg')
   );
 }
 

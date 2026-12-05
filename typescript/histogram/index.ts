@@ -23,6 +23,8 @@ const PLOT_CONFIG: Plotly.Config = {
   displayModeBar: true,
   modeBarButtonsToRemove: ['toImage', 'lasso2d', 'select2d'],
   scrollZoom: true,
+  doubleClickDelay: 300,
+  showSendToCloud: false,
 };
 
 interface HistogramTraceOptions {

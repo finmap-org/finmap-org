@@ -96,6 +96,8 @@ declare global {
       displayModeBar?: boolean;
       modeBarButtonsToRemove?: string[];
       scrollZoom?: boolean;
+      doubleClickDelay?: number;
+      showSendToCloud?: boolean;
     }
 
     type Data = PlotlyTrace[];
