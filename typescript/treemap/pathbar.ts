@@ -109,10 +109,7 @@ export class PathbarComponent {
             );
           })
           .on('mouseleave', (event: MouseEvent) => {
-            d3.select(event.currentTarget as HTMLElement).style(
-              'background-color',
-              sectorColor,
-            );
+            d3.select(event.currentTarget as HTMLElement).style('background-color', sectorColor);
           });
       }
 

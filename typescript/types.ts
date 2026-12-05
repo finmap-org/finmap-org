@@ -1,20 +1,19 @@
 import type { Currency } from './currency/types.js';
 
-export type Exchange =
-  | 'nasdaq'
-  | 'nyse'
-  | 'amex'
-  | 'us-all'
-  | 'moex'
-  | 'lse'
-  | 'bist'
-  | 'hkex';
+export type Exchange = 'nasdaq' | 'nyse' | 'amex' | 'us-all' | 'moex' | 'lse' | 'bist' | 'hkex';
 export type ChartType = 'treemap' | 'histogram';
 export type DataType = 'marketcap' | 'value' | 'trades' | 'nestedItems';
 export type Language = 'en' | 'ru' | 'tr' | 'cn';
 
 const EXCHANGES: ReadonlySet<string> = new Set([
-  'nasdaq', 'nyse', 'amex', 'us-all', 'moex', 'lse', 'bist', 'hkex',
+  'nasdaq',
+  'nyse',
+  'amex',
+  'us-all',
+  'moex',
+  'lse',
+  'bist',
+  'hkex',
 ]);
 const CHART_TYPES: ReadonlySet<string> = new Set(['treemap', 'histogram']);
 const DATA_TYPES: ReadonlySet<string> = new Set(['marketcap', 'value', 'trades', 'nestedItems']);

@@ -76,10 +76,7 @@ export class InteractionHandler {
     return (): void => {
       if (!this.callbacks || this.callbacks.isTransitioning()) return;
 
-      canvasSelection
-        .transition()
-        .duration(TRANSITIONS.HOVER)
-        .style('filter', 'brightness(1.05)');
+      canvasSelection.transition().duration(TRANSITIONS.HOVER).style('filter', 'brightness(1.05)');
     };
   }
 

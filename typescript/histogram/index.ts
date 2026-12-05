@@ -66,11 +66,7 @@ function buildHistogramTraces({
   if (!startDate || !endDate) return traces;
 
   const exchangeEntries = Object.entries(exchangeRates).filter(
-    ([date, rate]) =>
-      date >= startDate &&
-      date <= endDate &&
-      Number.isFinite(rate) &&
-      rate > 0,
+    ([date, rate]) => date >= startDate && date <= endDate && Number.isFinite(rate) && rate > 0,
   );
 
   if (exchangeEntries.length > 0) {
@@ -89,10 +85,7 @@ function buildHistogramTraces({
   }
 
   const commodityEntries = Object.entries(commodityData).filter(
-    ([date, value]) =>
-      date >= startDate &&
-      date <= endDate &&
-      Number.isFinite(value),
+    ([date, value]) => date >= startDate && date <= endDate && Number.isFinite(value),
   );
 
   if (commodityEntries.length > 0) {
@@ -239,10 +232,7 @@ function createXAxisLayout(dates: string[]): Plotly.AxisLayout {
   };
 }
 
-function createHistogramLayout(
-  dates: string[],
-  totalTraceIndex: number | null,
-): Plotly.Layout {
+function createHistogramLayout(dates: string[], totalTraceIndex: number | null): Plotly.Layout {
   return {
     showlegend: true,
     legend: {
@@ -366,8 +356,7 @@ export class HistogramChart implements ChartRenderer<MarketData> {
         const startDate = historicalData.dates[0] ?? '';
         visibleExchangeRates = Object.fromEntries(
           Object.entries(exchangeRates).filter(
-            ([date, rate]) =>
-              date >= startDate && Number.isFinite(rate) && rate > 0,
+            ([date, rate]) => date >= startDate && Number.isFinite(rate) && rate > 0,
           ),
         );
         processedData = convertCurrency(historicalData, visibleExchangeRates);
@@ -385,11 +374,7 @@ export class HistogramChart implements ChartRenderer<MarketData> {
         exchangeInfo.nativeCurrency,
       );
     } catch (error: unknown) {
-      if (
-        signal.aborted ||
-        this.fetchController !== controller ||
-        isAbortError(error)
-      ) {
+      if (signal.aborted || this.fetchController !== controller || isAbortError(error)) {
         return;
       }
       this.showError(toError(error));
@@ -420,10 +405,7 @@ export class HistogramChart implements ChartRenderer<MarketData> {
       trace.y.some(value => value !== 0 && Number.isFinite(value)),
     );
     const totalTraceIndex = filteredChartData.findIndex(trace => trace.name === 'TOTAL');
-    const layout = createHistogramLayout(
-      data.dates,
-      totalTraceIndex >= 0 ? totalTraceIndex : null,
-    );
+    const layout = createHistogramLayout(data.dates, totalTraceIndex >= 0 ? totalTraceIndex : null);
 
     if (this.isFirstRender) {
       await Plotly.newPlot(plotElement, filteredChartData, layout, PLOT_CONFIG);

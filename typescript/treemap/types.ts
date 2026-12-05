@@ -61,11 +61,7 @@ export function isMarketDataResponse(value: unknown): value is MarketDataRespons
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 
   const securities = (value as Record<string, unknown>).securities;
-  if (
-    typeof securities !== 'object' ||
-    securities === null ||
-    Array.isArray(securities)
-  ) {
+  if (typeof securities !== 'object' || securities === null || Array.isArray(securities)) {
     return false;
   }
 

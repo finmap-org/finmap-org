@@ -106,13 +106,17 @@ export class CanvasRenderer {
 
     if (height > baseFontSize * 4) {
       context.font = `${baseFontSize * 0.9}px ${FONT.FAMILY}`;
-      const lines = this.drawWrappedText(name, {
-        x,
-        y,
-        maxWidth,
-        lineHeight,
-        maxLines: 2,
-      }, context);
+      const lines = this.drawWrappedText(
+        name,
+        {
+          x,
+          y,
+          maxWidth,
+          lineHeight,
+          maxLines: 2,
+        },
+        context,
+      );
       y += lines * lineHeight + 2;
     }
 
@@ -134,13 +138,7 @@ export class CanvasRenderer {
       context.font = `${baseFontSize * 0.8}px ${FONT.FAMILY}`;
       const amount = data.positionValue ?? data.marketCap;
       const label = data.positionValue !== undefined ? 'Position: ' : 'Cap: ';
-      this.drawText(
-        label + formatCurrency(amount, currencySign),
-        x,
-        y,
-        maxWidth,
-        context,
-      );
+      this.drawText(label + formatCurrency(amount, currencySign), x, y, maxWidth, context);
     }
 
     context.restore();
@@ -164,13 +162,7 @@ export class CanvasRenderer {
     context.shadowOffsetY = 1;
 
     const padding = LAYOUT.PADDING.TEXT;
-    this.drawText(
-      name,
-      node.x0 + padding,
-      node.y0 + padding,
-      width - padding * 2,
-      context,
-    );
+    this.drawText(name, node.x0 + padding, node.y0 + padding, width - padding * 2, context);
     context.restore();
   }
 
@@ -187,10 +179,7 @@ export class CanvasRenderer {
     }
 
     let truncated = text;
-    while (
-      truncated.length > 1 &&
-      context.measureText(truncated + '...').width > maxWidth
-    ) {
+    while (truncated.length > 1 && context.measureText(truncated + '...').width > maxWidth) {
       truncated = truncated.slice(0, -1);
     }
     context.fillText(truncated + '...', x, y);
@@ -210,10 +199,7 @@ export class CanvasRenderer {
       if (lineCount >= options.maxLines) break;
       const candidate = line + word + ' ';
 
-      if (
-        context.measureText(candidate).width > options.maxWidth &&
-        line !== ''
-      ) {
+      if (context.measureText(candidate).width > options.maxWidth && line !== '') {
         context.fillText(line.trim(), options.x, currentY);
         lineCount++;
         currentY += options.lineHeight;

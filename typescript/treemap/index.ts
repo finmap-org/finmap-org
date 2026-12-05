@@ -105,10 +105,7 @@ export class TreemapChart implements ChartRenderer<MarketData> {
     }
   }
 
-  private getPathIdentifiers(
-    node: HierarchyNode,
-    maxDepth = RECURSION.MAX_DEPTH,
-  ): string[] {
+  private getPathIdentifiers(node: HierarchyNode, maxDepth = RECURSION.MAX_DEPTH): string[] {
     const path: string[] = [];
     let current: HierarchyNode | null = node;
     let depth = 0;
@@ -244,13 +241,7 @@ export class TreemapChart implements ChartRenderer<MarketData> {
   }
 
   private renderTreemap(): void {
-    if (
-      !this.canvas ||
-      !this.context ||
-      !this.container ||
-      !this.hierarchy ||
-      !this.currentRoot
-    ) {
+    if (!this.canvas || !this.context || !this.container || !this.hierarchy || !this.currentRoot) {
       return;
     }
 
@@ -276,18 +267,13 @@ export class TreemapChart implements ChartRenderer<MarketData> {
   ): HierarchyNode {
     if (maxDepth <= 0) return buildHierarchy([]);
 
-    const createHierarchyData = (
-      node: HierarchyNode,
-      depth: number,
-    ): HierarchyDatum => {
+    const createHierarchyData = (node: HierarchyNode, depth: number): HierarchyDatum => {
       const children =
         depth < maxDepth
           ? (node.children ?? []).map(child => createHierarchyData(child, depth + 1))
           : [];
 
-      return children.length > 0
-        ? { data: node.data.data, children }
-        : { data: node.data.data };
+      return children.length > 0 ? { data: node.data.data, children } : { data: node.data.data };
     };
 
     return d3
@@ -296,11 +282,7 @@ export class TreemapChart implements ChartRenderer<MarketData> {
       .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   }
 
-  private applyTreemapLayout(
-    hierarchy: HierarchyNode,
-    width: number,
-    height: number,
-  ): void {
+  private applyTreemapLayout(hierarchy: HierarchyNode, width: number, height: number): void {
     const treemap = d3
       .treemap<HierarchyDatum>()
       .size([width, height])
@@ -410,13 +392,7 @@ export class TreemapChart implements ChartRenderer<MarketData> {
 
     for (let index = this.nodes.length - 1; index >= 0; index--) {
       const node = this.nodes[index];
-      if (
-        node &&
-        node.x0 <= x &&
-        x <= node.x1 &&
-        node.y0 <= y &&
-        y <= node.y1
-      ) {
+      if (node && node.x0 <= x && x <= node.x1 && node.y0 <= y && y <= node.y1) {
         return node;
       }
     }

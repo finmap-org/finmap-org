@@ -83,11 +83,7 @@ export function calculateTotalValues(data: HistoricalDataResponse, dataType: Dat
   });
 }
 
-function getValueByDataType(
-  sector: HistoricalSector,
-  dataType: DataType,
-  index: number,
-): number {
+function getValueByDataType(sector: HistoricalSector, dataType: DataType, index: number): number {
   switch (dataType) {
     case 'marketcap':
       return sector.marketCap[index] || 0;
@@ -136,9 +132,7 @@ function isHistoricalDataResponse(value: unknown): value is HistoricalDataRespon
         return (
           Array.isArray(series) &&
           series.length <= dateCount &&
-          series.every(
-            (entry: unknown) => typeof entry === 'number' && Number.isFinite(entry),
-          )
+          series.every((entry: unknown) => typeof entry === 'number' && Number.isFinite(entry))
         );
       })
     );

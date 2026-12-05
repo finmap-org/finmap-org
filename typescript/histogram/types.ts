@@ -47,4 +47,3 @@ export interface PlotlyTrace {
     size?: number;
   };
 }
-

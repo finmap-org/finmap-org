@@ -135,8 +135,7 @@ export class TooltipComponent {
     this.element.style.border = '2px solid white';
 
     const nodeValue = node?.value ?? 0;
-    const percentParent =
-      node?.parent?.value ? (nodeValue / node.parent.value) * 100 : 100;
+    const percentParent = node?.parent?.value ? (nodeValue / node.parent.value) * 100 : 100;
 
     let root = node;
     while (root?.parent) root = root.parent;
@@ -163,9 +162,7 @@ export class TooltipComponent {
     const formatNumber = (value: number): string => d3.format(',.0f')(value);
     const formatPercent = (value: number): string => d3.format('.2f')(value);
     const positionValue =
-      node?.value !== undefined && data.isPortfolio
-        ? node.value
-        : data.positionValue ?? 0;
+      node?.value !== undefined && data.isPortfolio ? node.value : (data.positionValue ?? 0);
 
     const values: Record<string, string> = {
       '.tooltip-ticker': data.ticker,

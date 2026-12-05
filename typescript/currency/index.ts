@@ -30,9 +30,7 @@ export async function fetchExchangeRates(
   const url = `https://raw.githubusercontent.com/finmap-org/data-currency/refs/heads/main/marketdata/${currency}perUSD.json?_=${new Date().toISOString().split('T')[0]}`;
 
   try {
-    return parseExchangeRates(
-      await DataService.fetchJson(url, signal, CACHE_TTL),
-    );
+    return parseExchangeRates(await DataService.fetchJson(url, signal, CACHE_TTL));
   } catch (error: unknown) {
     if (isAbortError(error)) {
       throw error;

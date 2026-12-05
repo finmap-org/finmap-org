@@ -11,7 +11,7 @@ type UnknownRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): UnknownRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as UnknownRecord
+    ? (value as UnknownRecord)
     : null;
 }
 
@@ -73,8 +73,7 @@ export async function fetchNews(
         const link = item.getElementsByTagName('link')[0]?.textContent?.trim() ?? '';
         const pubDate = item.getElementsByTagName('pubDate')[0]?.textContent ?? '';
         const source = item.getElementsByTagName('source')[0]?.textContent?.trim() ?? '';
-        const sourceUrl =
-          item.getElementsByTagName('source')[0]?.getAttribute('url')?.trim() ?? '';
+        const sourceUrl = item.getElementsByTagName('source')[0]?.getAttribute('url')?.trim() ?? '';
 
         return {
           title,
@@ -191,8 +190,7 @@ async function fetchWikiInfo(
   language: Language,
   signal?: AbortSignal,
 ): Promise<CompanyInfo | null> {
-  const wikiPageId =
-    language === 'ru' && wikiPageIdOriginal ? wikiPageIdOriginal : wikiPageIdEng;
+  const wikiPageId = language === 'ru' && wikiPageIdOriginal ? wikiPageIdOriginal : wikiPageIdEng;
   if (!wikiPageId) return null;
 
   const pageId = Number(wikiPageId);
