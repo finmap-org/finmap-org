@@ -3,6 +3,7 @@ import { getDisplayName, type MarketData } from '../treemap/types.js';
 import { fetchNews, fetchCompanyInfo, escapeHtml } from './data.js';
 import { getConfig, EXCHANGE_INFO } from '../config.js';
 import { getCurrencyInfo } from '../currency/index.js';
+import { isAbortError } from '../services/api.js';
 
 export class OverlayComponent {
   private static instance: OverlayComponent | null = null;
@@ -49,13 +50,13 @@ export class OverlayComponent {
 
     const closeBtn = this.overlay.querySelector('.overlay-close') as HTMLElement;
     if (closeBtn) {
-      const closeHandler = () => this.hide();
+      const closeHandler = (): void => this.hide();
       this.addEventListenerWithCleanup('close-btn', closeBtn, 'click', closeHandler);
     }
 
     const tabs = this.overlay.querySelectorAll('.overlay-tab');
     tabs.forEach((tab, index) => {
-      const tabHandler = (e: Event) => {
+      const tabHandler = (e: Event): void => {
         const target = e.target as HTMLElement;
         const tabName = target.getAttribute('data-tab') as OverlayTab;
         if (tabName) this.switchTab(tabName);
@@ -63,12 +64,12 @@ export class OverlayComponent {
       this.addEventListenerWithCleanup(`tab-${index}`, tab, 'click', tabHandler);
     });
 
-    const overlayClickHandler = (e: Event) => {
+    const overlayClickHandler = (e: Event): void => {
       if (e.target === this.overlay) this.hide();
     };
     this.addEventListenerWithCleanup('overlay-click', this.overlay, 'click', overlayClickHandler);
 
-    const keydownHandler = (e: Event) => {
+    const keydownHandler = (e: Event): void => {
       const keyEvent = e as KeyboardEvent;
       if (keyEvent.key === 'Escape' && this.overlay?.style.display !== 'none') {
         this.hide();
@@ -141,7 +142,9 @@ export class OverlayComponent {
     });
 
     if (this.currentData) {
-      this.loadTabContent(this.currentData);
+      void this.loadTabContent(this.currentData).catch(error => {
+        console.error('Failed to load overlay content:', error);
+      });
     }
   }
 
@@ -202,8 +205,8 @@ export class OverlayComponent {
         .join('');
 
       container.innerHTML = newsHtml;
-    } catch (error: any) {
-      if (error?.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (isAbortError(error)) {
         return;
       }
       container.innerHTML = '<div class="error-message">Try checking back later for updates</div>';
@@ -239,8 +242,8 @@ export class OverlayComponent {
           <p><strong>Link: <a href="${safeLink}" target="_blank" rel="noopener">${safeLink}</a></strong></p>
         </div>
       `;
-    } catch (error: any) {
-      if (error?.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (isAbortError(error)) {
         return;
       }
       container.innerHTML =

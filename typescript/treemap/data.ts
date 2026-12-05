@@ -1,7 +1,8 @@
-import type { MarketData, MarketDataResponse, TreemapNode, HierarchyNode } from './types.js';
-import { parseMarketData, getNodeData } from './types.js';
+import type { MarketData, HierarchyDatum, HierarchyNode } from './types.js';
+import { parseMarketData, isMarketDataResponse } from './types.js';
 import { getConfig, EXCHANGE_INFO } from '../config.js';
 import { convertCurrencyValues } from '../currency/data.js';
+import { DataService, HttpError, isAbortError, toError } from '../services/api.js';
 
 export function buildHierarchy(data: MarketData[]): HierarchyNode {
   const securitiesMap = new Map<string, MarketData[]>();
@@ -16,7 +17,7 @@ export function buildHierarchy(data: MarketData[]): HierarchyNode {
         sectors.set(item.ticker, item);
       }
     } else {
-      const existing = securitiesMap.get(item.sector) || [];
+      const existing = securitiesMap.get(item.sector) ?? [];
       existing.push(item);
       securitiesMap.set(item.sector, existing);
     }
@@ -24,7 +25,7 @@ export function buildHierarchy(data: MarketData[]): HierarchyNode {
 
   if (!rootSector) {
     rootSector = {
-      exchange: '' as any,
+      exchange: null,
       country: '',
       type: 'sector',
       sector: '',
@@ -50,58 +51,57 @@ export function buildHierarchy(data: MarketData[]): HierarchyNode {
     };
   }
 
-  const children = Array.from(sectors.entries()).map(([sectorTicker, sectorData]) => ({
-    data: sectorData,
-    children: (securitiesMap.get(sectorTicker) || []).map(security => ({
-      data: security,
-    })),
-  }));
+  const children: HierarchyDatum[] = Array.from(sectors.entries()).map(
+    ([sectorTicker, sectorData]) => ({
+      data: sectorData,
+      children: (securitiesMap.get(sectorTicker) ?? []).map(security => ({
+        data: security,
+      })),
+    }),
+  );
 
-  const hierarchyData = { data: rootSector, children };
+  const hierarchyData: HierarchyDatum = { data: rootSector, children };
 
   return d3
     .hierarchy(hierarchyData)
-    .sum((d: any) => (d.children ? 0 : getValueForDataType(d.data)))
-    .sort((a: any, b: any) => (b.value || 0) - (a.value || 0));
+    .sum(datum => (datum.children ? 0 : getValueForDataType(datum.data)))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 }
 
 export function getValueForDataType(item: MarketData): number {
-  if (!item) return 0;
+  const config = getConfig();
 
   if (item.positionValue !== undefined) {
     return item.positionValue;
   }
 
-  const config = getConfig();
   switch (config.dataType) {
     case 'marketcap':
-      return item.marketCap || 0;
+      return item.marketCap;
     case 'value':
-      return item.value || 0;
+      return item.value;
     case 'trades':
-      return item.numTrades || 0;
+      return item.numTrades;
     case 'nestedItems':
-      return item.nestedItemsCount || 0;
+      return item.nestedItemsCount;
     default:
-      return item.marketCap || 0;
+      return item.marketCap;
   }
 }
-
-import { DataService } from '../services/api.js';
 
 export async function fetchMarketData(signal?: AbortSignal): Promise<MarketData[]> {
   const config = getConfig();
   const exchangeInfo = EXCHANGE_INFO[config.exchange];
 
-  if (!exchangeInfo) {
-    throw new Error(`Unknown exchange: ${config.exchange}`);
-  }
-
   const url = `https://raw.githubusercontent.com/finmap-org/${exchangeInfo.dataRepo}/refs/heads/main/marketdata/${config.date}/${config.exchange}.json`;
 
   try {
-    const data = await DataService.fetchJson<MarketDataResponse>(url, signal);
-    let marketData = parseMarketData(data);
+    const response = await DataService.fetchJson(url, signal);
+    if (!isMarketDataResponse(response)) {
+      throw new TypeError('Invalid market-data response');
+    }
+
+    let marketData = parseMarketData(response);
 
     if (config.currency !== exchangeInfo.nativeCurrency) {
       marketData = await convertCurrencyValues(
@@ -113,10 +113,10 @@ export async function fetchMarketData(signal?: AbortSignal): Promise<MarketData[
     }
 
     return marketData;
-  } catch (error: any) {
-    if (error?.name === 'AbortError' || error?.name === 'HttpError') {
+  } catch (error: unknown) {
+    if (isAbortError(error) || error instanceof HttpError) {
       throw error;
     }
-    throw new Error(`Failed to fetch market data: ${error}`, { cause: error });
+    throw new Error(`Failed to fetch market data: ${toError(error).message}`, { cause: error });
   }
 }
