@@ -7,7 +7,8 @@
     "format:check": "prettier --check \"typescript/**/*.{ts,js,json,html,css}\"",
     "check": "npm run lint && npm run format:check",
     "fix": "npm run lint:fix && npm run format",
-    "build": "tsc"
+    "build": "tsc",
+    "check:ts6": "tsc6 --noEmit"
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
@@ -19,6 +20,7 @@
     "eslint-config-prettier": "^10.1.9",
     "prettier": "^3.10.2",
     "rimraf": "^6.1.4",
-    "typescript": "^6.0.3"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "@typescript/native": "npm:typescript@^7.0.2"
   }
 }
