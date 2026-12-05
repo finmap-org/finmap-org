@@ -1,4 +1,5 @@
 import type { Currency, CurrencyInfo, ExchangeRates } from './types.js';
+import { DataService, isAbortError } from '../services/api.js';
 
 const CURRENCY_INFO: Record<Currency, CurrencyInfo> = {
   USD: { symbol: '$', name: 'US Dollar', code: 'USD', position: 'before' },
@@ -14,14 +15,11 @@ const CURRENCY_INFO: Record<Currency, CurrencyInfo> = {
   },
 };
 
-const ratesCache = new Map<Currency, { rates: ExchangeRates; timestamp: number }>();
 const CACHE_TTL = 3600000; // 1 hour
 
 export function getCurrencyInfo(currency: Currency): CurrencyInfo {
   return CURRENCY_INFO[currency] || CURRENCY_INFO.USD;
 }
-
-import { DataService } from '../services/api.js';
 
 export async function fetchExchangeRates(
   currency: Currency,
@@ -32,9 +30,11 @@ export async function fetchExchangeRates(
   const url = `https://raw.githubusercontent.com/finmap-org/data-currency/refs/heads/main/marketdata/${currency}perUSD.json?_=${new Date().toISOString().split('T')[0]}`;
 
   try {
-    return await DataService.fetchJson<ExchangeRates>(url, signal, CACHE_TTL);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
+    return parseExchangeRates(
+      await DataService.fetchJson(url, signal, CACHE_TTL),
+    );
+  } catch (error: unknown) {
+    if (isAbortError(error)) {
       throw error;
     }
     console.warn(`Failed to fetch exchange rates for ${currency}:`, error);
@@ -95,4 +95,27 @@ export async function getExchangeRate(
   const fromToUsdRate = await getExchangeRate(fromCurrency, 'USD', date, signal);
   const usdToTargetRate = await getExchangeRate('USD', toCurrency, date, signal);
   return fromToUsdRate * usdToTargetRate;
+}
+
+function parseExchangeRates(value: unknown): ExchangeRates {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TypeError('Invalid exchange-rate response');
+  }
+
+  const rates: ExchangeRates = {};
+
+  for (const [date, rawRate] of Object.entries(value as Record<string, unknown>)) {
+    const rate =
+      typeof rawRate === 'number'
+        ? rawRate
+        : typeof rawRate === 'string' && rawRate.trim() !== ''
+          ? Number(rawRate)
+          : Number.NaN;
+
+    if (Number.isFinite(rate) && rate > 0) {
+      rates[date] = rate;
+    }
+  }
+
+  return rates;
 }

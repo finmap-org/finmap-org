@@ -22,7 +22,7 @@ export function getFallbackUrl(url: string): string | null {
 }
 
 export class DataService {
-  private static cache = new Map<string, CacheEntry<any>>();
+  private static cache = new Map<string, CacheEntry<unknown>>();
 
   private static async fetchResponseWithFallback(
     url: string,
@@ -36,8 +36,8 @@ export class DataService {
         throw new HttpError(response.status, `HTTP ${response.status}: ${response.statusText}`);
       }
       return response;
-    } catch (primaryError: any) {
-      if (primaryError?.name === 'AbortError') {
+    } catch (primaryError: unknown) {
+      if (isAbortError(primaryError)) {
         throw primaryError;
       }
 
@@ -56,8 +56,8 @@ export class DataService {
             );
           }
           return fallbackResponse;
-        } catch (fallbackError: any) {
-          if (fallbackError?.name === 'AbortError') {
+        } catch (fallbackError: unknown) {
+          if (isAbortError(fallbackError)) {
             throw fallbackError;
           }
           console.error(`Fallback fetch also failed for ${fallbackUrl}:`, fallbackError);
@@ -68,16 +68,16 @@ export class DataService {
     }
   }
 
-  static async fetchJson<T>(url: string, signal?: AbortSignal, ttlMs?: number): Promise<T> {
+  static async fetchJson(url: string, signal?: AbortSignal, ttlMs?: number): Promise<unknown> {
     if (ttlMs && ttlMs > 0) {
       const cached = this.cache.get(url);
       if (cached && Date.now() - cached.timestamp < ttlMs) {
-        return cached.data as T;
+        return cached.data;
       }
     }
 
     const response = await this.fetchResponseWithFallback(url, signal);
-    const data: T = await response.json();
+    const data: unknown = await response.json();
 
     if (ttlMs && ttlMs > 0) {
       this.cache.set(url, { data, timestamp: Date.now() });
@@ -94,4 +94,17 @@ export class DataService {
   static clearCache(): void {
     this.cache.clear();
   }
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    error.name === 'AbortError'
+  );
+}
+
+export function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error), { cause: error });
 }

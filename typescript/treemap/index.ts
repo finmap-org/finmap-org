@@ -1,4 +1,11 @@
-import type { MarketData, ChartRenderer, HierarchyNode } from './types.js';
+import type {
+  MarketData,
+  HierarchyNode,
+  HierarchyDatum,
+  TreemapNode,
+  PathbarItem,
+} from './types.js';
+import type { ChartRenderer } from '../types.js';
 import { buildHierarchy, getValueForDataType } from './data.js';
 import { isLeafNode, getNodeData } from './types.js';
 import { LAYOUT, TRANSITIONS, RECURSION } from './constants.js';
@@ -8,7 +15,12 @@ import { OverlayComponent } from '../overlay/index.js';
 import { CanvasRenderer } from './renderer.js';
 import { InteractionHandler } from './interactions.js';
 
-const getCanvasSize = (container: DOMRect) => {
+interface CanvasDimensions {
+  width: number;
+  height: number;
+}
+
+const getCanvasSize = (container: DOMRect): CanvasDimensions => {
   const devicePixelRatio = window.devicePixelRatio || 1;
   const availableHeight = container.height - LAYOUT.PATHBAR_HEIGHT - LAYOUT.FOOTER_HEIGHT;
 
@@ -18,12 +30,12 @@ const getCanvasSize = (container: DOMRect) => {
   };
 };
 
-const getViewportSize = (container: DOMRect) => ({
+const getViewportSize = (container: DOMRect): CanvasDimensions => ({
   width: container.width,
   height: container.height - LAYOUT.PATHBAR_HEIGHT - LAYOUT.FOOTER_HEIGHT,
 });
 
-export class TreemapChart implements ChartRenderer {
+export class TreemapChart implements ChartRenderer<MarketData> {
   private container: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private context: CanvasRenderingContext2D | null = null;
@@ -31,7 +43,7 @@ export class TreemapChart implements ChartRenderer {
   private hierarchy: HierarchyNode | null = null;
   private currentRoot: HierarchyNode | null = null;
   private rootNode: HierarchyNode | null = null;
-  private nodes: any[] = [];
+  private nodes: TreemapNode[] = [];
   private resizeObserver: ResizeObserver | null = null;
   private isTransitioning: boolean = false;
   private pathToRestore: string[] = [];
@@ -93,15 +105,18 @@ export class TreemapChart implements ChartRenderer {
     }
   }
 
-  private getPathIdentifiers(node: any, maxDepth = RECURSION.MAX_DEPTH): string[] {
+  private getPathIdentifiers(
+    node: HierarchyNode,
+    maxDepth = RECURSION.MAX_DEPTH,
+  ): string[] {
     const path: string[] = [];
-    let current = node;
+    let current: HierarchyNode | null = node;
     let depth = 0;
 
     while (current && current !== this.rootNode && depth < maxDepth) {
       const data = getNodeData(current);
-      const id = data?.ticker || data?.nameEng;
-      if (id) path.unshift(id);
+      const identifier = data.ticker || data.nameEng;
+      if (identifier) path.unshift(identifier);
       current = current.parent;
       depth++;
     }
@@ -110,23 +125,27 @@ export class TreemapChart implements ChartRenderer {
   }
 
   private findNodeByIdentifiers(
-    node: any,
+    node: HierarchyNode,
     identifiers: string[],
     maxDepth = RECURSION.MAX_DEPTH,
-  ): any {
-    if (maxDepth <= 0 || !identifiers.length) return null;
+  ): HierarchyNode | null {
+    if (maxDepth <= 0 || identifiers.length === 0) return null;
 
-    const traverse = (current: any, path: string[], depth: number): any => {
-      if (depth > maxDepth || !current) return null;
+    const traverse = (
+      current: HierarchyNode,
+      path: string[],
+      depth: number,
+    ): HierarchyNode | null => {
+      if (depth > maxDepth || path.length === 0) return null;
 
       const data = getNodeData(current);
-      const id = data?.ticker || data?.nameEng;
+      const identifier = data.ticker || data.nameEng;
 
-      if (path.length === 1 && id === path[0]) {
+      if (path.length === 1 && identifier === path[0]) {
         return current;
       }
 
-      if (id === path[0] && current.children) {
+      if (identifier === path[0] && current.children) {
         const remainingPath = path.slice(1);
         for (const child of current.children) {
           const result = traverse(child, remainingPath, depth + 1);
@@ -134,7 +153,7 @@ export class TreemapChart implements ChartRenderer {
         }
       }
 
-      if (current.children && depth === 0) {
+      if (depth === 0 && current.children) {
         for (const child of current.children) {
           const result = traverse(child, path, depth + 1);
           if (result) return result;
@@ -158,7 +177,7 @@ export class TreemapChart implements ChartRenderer {
   private setupCanvas(): void {
     if (!this.container) return;
 
-    const pathbarElement = this.pathbar.create(this.container);
+    this.pathbar.create(this.container);
 
     this.canvas = d3
       .select(this.container)
@@ -225,7 +244,15 @@ export class TreemapChart implements ChartRenderer {
   }
 
   private renderTreemap(): void {
-    if (!this.canvas || !this.context || !this.container || !this.hierarchy) return;
+    if (
+      !this.canvas ||
+      !this.context ||
+      !this.container ||
+      !this.hierarchy ||
+      !this.currentRoot
+    ) {
+      return;
+    }
 
     const rect = this.container.getBoundingClientRect();
     const { width, height } = getViewportSize(rect);
@@ -243,50 +270,44 @@ export class TreemapChart implements ChartRenderer {
     this.renderer.render(this.nodes, this.context);
   }
 
-  private createSubHierarchy(rootNode: any, maxDepth = RECURSION.MAX_DEPTH - 1): any {
-    if (maxDepth <= 0 || !rootNode?.data?.data) {
-      return d3.hierarchy({ data: { nameEng: 'Empty', value: 0 } });
-    }
+  private createSubHierarchy(
+    rootNode: HierarchyNode,
+    maxDepth = RECURSION.MAX_DEPTH - 1,
+  ): HierarchyNode {
+    if (maxDepth <= 0) return buildHierarchy([]);
 
-    const nodeData = rootNode.data.data;
+    const createHierarchyData = (
+      node: HierarchyNode,
+      depth: number,
+    ): HierarchyDatum => {
+      const children =
+        depth < maxDepth
+          ? (node.children ?? []).map(child => createHierarchyData(child, depth + 1))
+          : [];
 
-    const createHierarchyData = (node: any, depth: number): any => {
-      if (depth > maxDepth || !node?.data?.data) return null;
-
-      const result = {
-        data: node.data.data,
-        children: undefined as any,
-      };
-
-      if (node.children && depth < maxDepth) {
-        const childData = node.children
-          .map((child: any) => createHierarchyData(child, depth + 1))
-          .filter(Boolean);
-
-        if (childData.length > 0) {
-          result.children = childData;
-        }
-      }
-
-      return result;
+      return children.length > 0
+        ? { data: node.data.data, children }
+        : { data: node.data.data };
     };
 
-    const hierarchyData = createHierarchyData(rootNode, 0);
-
     return d3
-      .hierarchy(hierarchyData)
-      .sum((d: any) => (d.children ? 0 : getValueForDataType(d.data)))
-      .sort((a: any, b: any) => (b.value || 0) - (a.value || 0));
+      .hierarchy(createHierarchyData(rootNode, 0))
+      .sum(datum => (datum.children ? 0 : getValueForDataType(datum.data)))
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   }
 
-  private applyTreemapLayout(hierarchy: any, width: number, height: number): void {
+  private applyTreemapLayout(
+    hierarchy: HierarchyNode,
+    width: number,
+    height: number,
+  ): void {
     const treemap = d3
-      .treemap()
+      .treemap<HierarchyDatum>()
       .size([width, height])
-      .paddingTop((d: any) =>
-        !d.parent
+      .paddingTop(node =>
+        !node.parent
           ? LAYOUT.PADDING.TOP
-          : d.children
+          : node.children
             ? LAYOUT.SECTOR_HEADER_HEIGHT
             : LAYOUT.PADDING.TOP,
       )
@@ -296,12 +317,13 @@ export class TreemapChart implements ChartRenderer {
       .paddingBottom(LAYOUT.PADDING.BOTTOM)
       .paddingLeft(LAYOUT.PADDING.LEFT);
 
-    treemap(hierarchy);
-    this.nodes = hierarchy.descendants();
+    this.nodes = treemap(hierarchy).descendants();
     this.adjustNodesForSectorHeaders();
   }
 
   private updatePathbar(): void {
+    if (!this.currentRoot) return;
+
     this.pathbar.update(this.getPathToRoot(this.currentRoot), {
       onDrill: node => this.drillTo(node),
       onShowTooltip: (data, event, node) => this.tooltip.show(data, event, node),
@@ -310,32 +332,29 @@ export class TreemapChart implements ChartRenderer {
   }
 
   private adjustNodesForSectorHeaders(): void {
-    this.nodes.forEach((node: any) => {
-      if (node.parent && node.children && node.children.length > 0) {
-        const sectorTop = node.y0;
-        const sectorHeight = node.y1 - node.y0;
-        const availableHeight = sectorHeight - LAYOUT.SECTOR_HEADER_HEIGHT;
+    for (const node of this.nodes) {
+      if (!node.parent || !node.children?.length) continue;
 
-        if (availableHeight > 0) {
-          node.children.forEach((child: any) => {
-            const isLeafChild = !child.children || child.children.length === 0;
-            if (isLeafChild) {
-              const childHeight = child.y1 - child.y0;
-              const newChildHeight = (childHeight / sectorHeight) * availableHeight;
+      const sectorTop = node.y0;
+      const sectorHeight = node.y1 - node.y0;
+      const availableHeight = sectorHeight - LAYOUT.SECTOR_HEADER_HEIGHT;
+      if (availableHeight <= 0) continue;
 
-              child.y0 =
-                sectorTop +
-                LAYOUT.SECTOR_HEADER_HEIGHT +
-                ((child.y0 - sectorTop) / sectorHeight) * availableHeight;
-              child.y1 = child.y0 + newChildHeight;
-            }
-          });
-        }
+      for (const child of node.children) {
+        if (child.children?.length) continue;
+
+        const childHeight = child.y1 - child.y0;
+        const newChildHeight = (childHeight / sectorHeight) * availableHeight;
+        child.y0 =
+          sectorTop +
+          LAYOUT.SECTOR_HEADER_HEIGHT +
+          ((child.y0 - sectorTop) / sectorHeight) * availableHeight;
+        child.y1 = child.y0 + newChildHeight;
       }
-    });
+    }
   }
 
-  private drillTo(node: any): void {
+  private drillTo(node: HierarchyNode): void {
     if (this.isTransitioning) return;
 
     this.isTransitioning = true;
@@ -366,38 +385,33 @@ export class TreemapChart implements ChartRenderer {
     }, TRANSITIONS.DRILL);
   }
 
-  private getPathToRoot(node: any): any[] {
-    const path: any[] = [];
-    let current = node;
+  private getPathToRoot(node: HierarchyNode): PathbarItem[] {
+    const path: PathbarItem[] = [];
+    let current: HierarchyNode | null = node;
 
     while (current) {
       path.unshift({
-        name: current.data?.nameEng || current.data.data?.nameEng || 'Market',
+        name: getNodeData(current).nameEng || 'Market',
         node: current,
       });
-      current = current.parent || null;
+      current = current.parent;
     }
 
     return path;
   }
 
-  private getNodeAtPosition(event: MouseEvent): any {
-    if (!this.canvas || !this.nodes) return null;
+  private getNodeAtPosition(event: MouseEvent): TreemapNode | null {
+    if (!this.canvas) return null;
 
     const rect = this.canvas.getBoundingClientRect();
     const devicePixelRatio = window.devicePixelRatio || 1;
-
     const x = ((event.clientX - rect.left) * (this.canvas.width / rect.width)) / devicePixelRatio;
     const y = ((event.clientY - rect.top) * (this.canvas.height / rect.height)) / devicePixelRatio;
 
-    for (let i = this.nodes.length - 1; i >= 0; i--) {
-      const node = this.nodes[i];
+    for (let index = this.nodes.length - 1; index >= 0; index--) {
+      const node = this.nodes[index];
       if (
         node &&
-        typeof node.x0 === 'number' &&
-        typeof node.x1 === 'number' &&
-        typeof node.y0 === 'number' &&
-        typeof node.y1 === 'number' &&
         node.x0 <= x &&
         x <= node.x1 &&
         node.y0 <= y &&

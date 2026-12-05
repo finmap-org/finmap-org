@@ -1,4 +1,11 @@
-import type { AppConfig } from './types.js';
+import {
+  isChartType,
+  isCurrency,
+  isDataType,
+  isExchange,
+  isLanguage,
+  type AppConfig,
+} from './types.js';
 
 export const EXCHANGE_INFO = {
   'nasdaq': {
@@ -83,7 +90,9 @@ export const EXCHANGE_INFO = {
   },
 } as const;
 
-export function getExchangeInfo(exchange: keyof typeof EXCHANGE_INFO) {
+export function getExchangeInfo(
+  exchange: keyof typeof EXCHANGE_INFO,
+): (typeof EXCHANGE_INFO)[keyof typeof EXCHANGE_INFO] {
   return EXCHANGE_INFO[exchange];
 }
 
@@ -230,18 +239,18 @@ export function loadConfigFromURL(): void {
   const urlConfig: Partial<AppConfig> = {};
 
   const exchange = params.get('exchange');
-  if (exchange && exchange in EXCHANGE_INFO) {
-    urlConfig.exchange = exchange as any;
+  if (isExchange(exchange)) {
+    urlConfig.exchange = exchange;
   }
 
   const chart = params.get('chart');
-  if (chart && ['treemap', 'histogram'].includes(chart)) {
-    urlConfig.chartType = chart as any;
+  if (isChartType(chart)) {
+    urlConfig.chartType = chart;
   }
 
   const data = params.get('data');
-  if (data && ['marketcap', 'value', 'trades', 'nestedItems'].includes(data)) {
-    urlConfig.dataType = data as any;
+  if (isDataType(data)) {
+    urlConfig.dataType = data;
   }
 
   const date = params.get('date');
@@ -250,17 +259,17 @@ export function loadConfigFromURL(): void {
   }
 
   const currency = params.get('currency');
-  if (currency && ['USD', 'RUB', 'GBP', 'TRY', 'HKD', 'EUR', 'CNY'].includes(currency)) {
-    urlConfig.currency = currency as any;
+  if (isCurrency(currency)) {
+    urlConfig.currency = currency;
   }
 
   const lang = params.get('lang');
-  if (lang && ['en', 'ru', 'tr', 'cn'].includes(lang)) {
-    urlConfig.language = lang as any;
+  if (isLanguage(lang)) {
+    urlConfig.language = lang;
   }
 
   if (!params.has('currency')) {
-    const targetExchange = urlConfig.exchange || defaultConfig.exchange;
+    const targetExchange = urlConfig.exchange ?? defaultConfig.exchange;
     const exchangeInfo = EXCHANGE_INFO[targetExchange];
     if (exchangeInfo) {
       urlConfig.currency = exchangeInfo.nativeCurrency;

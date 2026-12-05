@@ -26,7 +26,7 @@ export interface PlotlyTrace {
   x: string[];
   y: number[];
   customdata?: number[];
-  type: 'scatter' | 'line';
+  type: 'scatter';
   fill?: string;
   fillcolor?: string;
   mode?: string;
@@ -38,7 +38,7 @@ export interface PlotlyTrace {
   visible?: boolean | 'legendonly';
   showlegend?: boolean;
   line?: {
-    dash?: string;
+    dash?: 'solid' | 'dot' | 'dash' | 'longdash' | 'dashdot' | 'longdashdot';
     width?: number;
     color?: string;
   };
@@ -48,7 +48,3 @@ export interface PlotlyTrace {
   };
 }
 
-export interface ChartRenderer {
-  render(data: any[], container: HTMLElement): void;
-  destroy(): void;
-}

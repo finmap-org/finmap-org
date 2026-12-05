@@ -1,6 +1,12 @@
+import type { HierarchyNode, MarketData, PathbarItem } from './types.js';
 import { COLOR_SCALE, COLORS, LAYOUT, FONT } from './constants.js';
 import { getNodeData } from './types.js';
-import type { MarketData } from './types.js';
+
+interface PathbarCallbacks {
+  onDrill: (node: HierarchyNode) => void;
+  onShowTooltip: (data: MarketData, event: MouseEvent, node?: HierarchyNode) => void;
+  onHideTooltip: () => void;
+}
 
 export class PathbarComponent {
   private element: HTMLElement | null = null;
@@ -26,14 +32,7 @@ export class PathbarComponent {
     return this.element;
   }
 
-  update(
-    path: any[],
-    callbacks: {
-      onDrill: (node: any) => void;
-      onShowTooltip: (data: MarketData, event: MouseEvent, node?: any) => void;
-      onHideTooltip: () => void;
-    },
-  ): void {
+  update(path: PathbarItem[], callbacks: PathbarCallbacks): void {
     if (!this.element) return;
 
     const pathbarSelection = d3.select(this.element);
@@ -48,30 +47,26 @@ export class PathbarComponent {
     const totalCount = path.length;
     const arrowWidth = 12;
 
-    path.forEach((item: any, index: number) => {
+    path.forEach((item, index) => {
       const isFirst = index === 0;
       const isLast = index === totalCount - 1;
       const sectorData = getNodeData(item.node);
-      const sectorChange = sectorData?.priceChangePct || 0;
-      const sectorColor = COLOR_SCALE(sectorChange);
+      const sectorColor = COLOR_SCALE(sectorData.priceChangePct ?? 0);
 
       let clipPath = 'none';
       let padding = '0 10px';
-      let marginLeft = '0px';
+      const marginLeft = '0px';
 
       if (totalCount > 1) {
         if (isFirst) {
           clipPath = `polygon(0 0, calc(100% - ${arrowWidth}px) 0, 100% 50%, calc(100% - ${arrowWidth}px) 100%, 0 100%)`;
           padding = `0 ${arrowWidth + 6}px 0 10px`;
-          marginLeft = '0px';
         } else if (isLast) {
           clipPath = `polygon(0 0, 100% 0, 100% 100%, 0 100%, ${arrowWidth}px 50%)`;
           padding = `0 10px 0 ${arrowWidth + 6}px`;
-          marginLeft = '0px';
         } else {
           clipPath = `polygon(0 0, calc(100% - ${arrowWidth}px) 0, 100% 50%, calc(100% - ${arrowWidth}px) 100%, 0 100%, ${arrowWidth}px 50%)`;
           padding = `0 ${arrowWidth + 6}px 0 ${arrowWidth + 6}px`;
-          marginLeft = '0px';
         }
       }
 
@@ -102,34 +97,35 @@ export class PathbarComponent {
         .style('text-overflow', 'ellipsis')
         .style('white-space', 'nowrap')
         .style('pointer-events', 'none')
-        .text(sectorData?.nameEng || item.name);
+        .text(sectorData.nameEng || item.name);
 
       if (!isLast) {
         section
           .on('click', () => callbacks.onDrill(item.node))
-          .on('mouseenter', (event: any) => {
-            d3.select(event.currentTarget).style(
+          .on('mouseenter', (event: MouseEvent) => {
+            d3.select(event.currentTarget as HTMLElement).style(
               'background-color',
               d3.color(sectorColor)?.brighter(0.3)?.toString() || sectorColor,
             );
           })
-          .on('mouseleave', (event: any) => {
-            d3.select(event.currentTarget).style('background-color', sectorColor);
+          .on('mouseleave', (event: MouseEvent) => {
+            d3.select(event.currentTarget as HTMLElement).style(
+              'background-color',
+              sectorColor,
+            );
           });
       }
 
-      if (sectorData) {
-        section
-          .on('mouseenter.tooltip', (event: MouseEvent) => {
-            callbacks.onShowTooltip(sectorData, event, item.node);
-          })
-          .on('mousemove.tooltip', (event: MouseEvent) => {
-            callbacks.onShowTooltip(sectorData, event, item.node);
-          })
-          .on('mouseleave.tooltip', () => {
-            callbacks.onHideTooltip();
-          });
-      }
+      section
+        .on('mouseenter.tooltip', (event: MouseEvent) => {
+          callbacks.onShowTooltip(sectorData, event, item.node);
+        })
+        .on('mousemove.tooltip', (event: MouseEvent) => {
+          callbacks.onShowTooltip(sectorData, event, item.node);
+        })
+        .on('mouseleave.tooltip', () => {
+          callbacks.onHideTooltip();
+        });
     });
   }
 }

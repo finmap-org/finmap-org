@@ -1,17 +1,18 @@
-import { COLOR_SCALE, COLORS, LAYOUT, FONT, TRANSITIONS } from './constants.js';
-import { isLeafNode } from './types.js';
-import type { MarketData } from './types.js';
+import type { HierarchyNode, MarketData } from './types.js';
+import { COLOR_SCALE, COLORS, LAYOUT, TRANSITIONS } from './constants.js';
+import { getDisplayName, getNodeData } from './types.js';
 import { formatCurrency } from '../utils.js';
-import { getDisplayName } from './types.js';
 import { getConfig, EXCHANGE_INFO } from '../config.js';
 import { getCurrencyInfo } from '../currency/index.js';
 
+type ElementWithHierarchyData = Element & { __data__?: HierarchyNode };
+
 export class TooltipComponent {
   private element: HTMLElement | null = null;
-  private isVisible: boolean = false;
+  private isVisible = false;
   private currentData: MarketData | null = null;
-  private isFollowing: boolean = false;
-  private isSticky: boolean = false;
+  private isFollowing = false;
+  private isSticky = false;
   private rafId: number | null = null;
   private pendingMouseEvent: MouseEvent | null = null;
   private container: HTMLElement | null = null;
@@ -19,7 +20,7 @@ export class TooltipComponent {
 
   init(container?: HTMLElement): void {
     this.destroy();
-    this.container = container || null;
+    this.container = container ?? null;
     this.createElement();
     this.setupEventListeners();
   }
@@ -35,23 +36,20 @@ export class TooltipComponent {
   }
 
   private setupEventListeners(): void {
-    if (this.container) {
-      this.container.addEventListener('contextmenu', this.handleRightClick);
-      this.container.addEventListener('click', this.handleClick);
-    }
+    if (!this.container) return;
+    this.container.addEventListener('contextmenu', this.handleRightClick);
+    this.container.addEventListener('click', this.handleClick);
   }
 
   private handleRightClick = (event: MouseEvent): void => {
     event.preventDefault();
-    const target = event.target as Element;
-    const nodeData = (target as any).__data__;
-
-    if (nodeData?.data) {
-      this.showSticky(nodeData.data, event, nodeData);
+    const node = (event.target as ElementWithHierarchyData | null)?.__data__;
+    if (node) {
+      this.showSticky(getNodeData(node), event, node);
     }
   };
 
-  private handleClick = (event: MouseEvent): void => {
+  private handleClick = (): void => {
     if (this.isSticky && this.isVisible) {
       this.hide();
     }
@@ -60,7 +58,7 @@ export class TooltipComponent {
   private handleMouseMove = (event: MouseEvent): void => {
     this.pendingMouseEvent = event;
 
-    if (!this.rafId) {
+    if (this.rafId === null) {
       this.rafId = requestAnimationFrame(() => {
         if (this.pendingMouseEvent && this.isFollowing) {
           this.position(this.pendingMouseEvent);
@@ -72,31 +70,25 @@ export class TooltipComponent {
   };
 
   private startFollowing(): void {
-    if (!this.isFollowing && this.container) {
-      this.isFollowing = true;
-      this.container.addEventListener('mousemove', this.handleMouseMove);
-    }
+    if (this.isFollowing || !this.container) return;
+    this.isFollowing = true;
+    this.container.addEventListener('mousemove', this.handleMouseMove);
   }
 
   private stopFollowing(): void {
-    if (this.isFollowing && this.container) {
-      this.isFollowing = false;
-      this.container.removeEventListener('mousemove', this.handleMouseMove);
+    if (!this.isFollowing || !this.container) return;
+    this.isFollowing = false;
+    this.container.removeEventListener('mousemove', this.handleMouseMove);
 
-      if (this.rafId) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
     }
   }
 
-  show(data: MarketData, event: MouseEvent, node?: any): void {
+  show(data: MarketData, event: MouseEvent, node?: HierarchyNode): void {
     if (!this.element || !data) return;
-
-    if (this.hideTimeout !== null) {
-      clearTimeout(this.hideTimeout);
-      this.hideTimeout = null;
-    }
+    this.clearHideTimeout();
 
     if (this.currentData === data && this.isVisible && !this.isSticky) {
       this.position(event);
@@ -105,69 +97,50 @@ export class TooltipComponent {
 
     this.currentData = data;
     this.isSticky = false;
-    const config = getConfig();
-    const currencyInfo = getCurrencyInfo(config.currency);
-
-    this.updateTooltipContent(data, node, currencyInfo.symbol);
+    const currencySign = getCurrencyInfo(getConfig().currency).symbol;
+    this.updateTooltipContent(data, node, currencySign);
     this.position(event);
     this.showElement();
     this.startFollowing();
   }
 
-  showSticky(data: MarketData, event: MouseEvent, node?: any): void {
+  showSticky(data: MarketData, event: MouseEvent, node?: HierarchyNode): void {
     if (!this.element || !data) return;
-
-    if (this.hideTimeout !== null) {
-      clearTimeout(this.hideTimeout);
-      this.hideTimeout = null;
-    }
-
-    this.hide();
+    this.clearHideTimeout();
+    this.stopFollowing();
     this.currentData = data;
     this.isSticky = true;
-    const config = getConfig();
-    const currencyInfo = getCurrencyInfo(config.currency);
-
-    this.updateTooltipContent(data, node, currencyInfo.symbol);
+    const currencySign = getCurrencyInfo(getConfig().currency).symbol;
+    this.updateTooltipContent(data, node, currencySign);
     this.position(event);
     this.showElement();
   }
 
-  private showElement(): void {
-    if (!this.element) return;
-
-    this.element.style.visibility = 'visible';
-    this.element.style.opacity = '1';
-    this.isVisible = true;
+  private clearHideTimeout(): void {
+    if (this.hideTimeout === null) return;
+    clearTimeout(this.hideTimeout);
+    this.hideTimeout = null;
   }
 
-  private updateTooltipContent(data: MarketData, node: any, currencySign: string): void {
+  private updateTooltipContent(
+    data: MarketData,
+    node: HierarchyNode | undefined,
+    currencySign: string,
+  ): void {
     if (!this.element) return;
 
-    const change = data?.priceChangePct || 0;
-    const nodeColor = COLOR_SCALE(change);
-
-    let percentParent = 100;
-    let percentRoot = 100;
-
-    if (node) {
-      const nodeValue = node.value || 0;
-
-      if (node.parent && node.parent.value) {
-        percentParent = (nodeValue / node.parent.value) * 100;
-      }
-
-      let root = node;
-      while (root.parent) root = root.parent;
-
-      if (root.value) {
-        percentRoot = (nodeValue / root.value) * 100;
-      }
-    }
-
-    this.element.style.background = nodeColor;
+    const change = data.priceChangePct ?? 0;
+    this.element.style.background = COLOR_SCALE(change);
     this.element.style.color = COLORS.TEXT_WHITE;
     this.element.style.border = '2px solid white';
+
+    const nodeValue = node?.value ?? 0;
+    const percentParent =
+      node?.parent?.value ? (nodeValue / node.parent.value) * 100 : 100;
+
+    let root = node;
+    while (root?.parent) root = root.parent;
+    const percentRoot = root?.value ? (nodeValue / root.value) * 100 : 100;
 
     this.populateTooltipData(data, currencySign, percentParent, percentRoot, node);
   }
@@ -177,7 +150,7 @@ export class TooltipComponent {
     currencySign: string,
     percentParent: number,
     percentRoot: number,
-    node?: any,
+    node?: HierarchyNode,
   ): void {
     if (!this.element) return;
 
@@ -187,46 +160,42 @@ export class TooltipComponent {
       ? getDisplayName(data, config.language, exchangeInfo.language)
       : data.nameEng || data.ticker;
 
-    const formatNumber = (num: number) => d3.format(',.0f')(num);
-    const formatPercent = (num: number) => d3.format('.2f')(num);
+    const formatNumber = (value: number): string => d3.format(',.0f')(value);
+    const formatPercent = (value: number): string => d3.format('.2f')(value);
+    const positionValue =
+      node?.value !== undefined && data.isPortfolio
+        ? node.value
+        : data.positionValue ?? 0;
 
-    const ticker = this.element.querySelector('.tooltip-ticker') as HTMLElement;
-    const name = this.element.querySelector('.tooltip-name') as HTMLElement;
-    const price = this.element.querySelector('.tooltip-price') as HTMLElement;
-    const position = this.element.querySelector('.tooltip-position') as HTMLElement;
-    const marketcap = this.element.querySelector('.tooltip-marketcap') as HTMLElement;
-    const value = this.element.querySelector('.tooltip-value') as HTMLElement;
-    const volume = this.element.querySelector('.tooltip-volume') as HTMLElement;
-    const trades = this.element.querySelector('.tooltip-trades') as HTMLElement;
-    const exchange = this.element.querySelector('.tooltip-exchange') as HTMLElement;
-    const industry = this.element.querySelector('.tooltip-industry') as HTMLElement;
-    const sectorPercent = this.element.querySelector('.tooltip-sector-percent') as HTMLElement;
-    const totalPercent = this.element.querySelector('.tooltip-total-percent') as HTMLElement;
-    const items = this.element.querySelector('.tooltip-items') as HTMLElement;
+    const values: Record<string, string> = {
+      '.tooltip-ticker': data.ticker,
+      '.tooltip-name': displayName,
+      '.tooltip-price': `${formatPercent(data.priceLastSale)} (${d3.format('+.2f')(
+        data.priceChangePct ?? 0,
+      )}%)`,
+      '.tooltip-position': `Position: ${formatCurrency(positionValue, currencySign)}`,
+      '.tooltip-marketcap': `MarketCap: ${formatCurrency(data.marketCap, currencySign)}`,
+      '.tooltip-value': `Value: ${formatCurrency(data.value, currencySign)}`,
+      '.tooltip-volume': `Volume: ${formatNumber(data.volume)}`,
+      '.tooltip-trades': `Trades: ${formatNumber(data.numTrades)}`,
+      '.tooltip-exchange': `Exchange: ${data.exchange ?? 'N/A'}`,
+      '.tooltip-industry': `Industry: ${data.industry || 'N/A'}`,
+      '.tooltip-sector-percent': `% of Sector: ${formatPercent(percentParent)}%`,
+      '.tooltip-total-percent': `% of Total: ${formatPercent(percentRoot)}%`,
+      '.tooltip-items': `Items: ${formatNumber(data.nestedItemsCount)}`,
+    };
 
-    if (ticker) ticker.textContent = data.ticker;
-    if (name) name.textContent = displayName;
-    if (price) {
-      price.textContent = `${formatPercent(data.priceLastSale || 0)} (${d3.format('+.2f')(data.priceChangePct || 0)}%)`;
+    for (const [selector, value] of Object.entries(values)) {
+      const element = this.element.querySelector(selector);
+      if (element) element.textContent = value;
     }
-    if (position) {
-      const positionValue =
-        node?.value !== undefined && data.isPortfolio ? node.value : data.positionValue || 0;
-      position.textContent = `Position: ${formatCurrency(positionValue, currencySign)}`;
-    }
-    if (marketcap) {
-      marketcap.textContent = `MarketCap: ${formatCurrency(data.marketCap || 0, currencySign)}`;
-    }
-    if (value) {
-      value.textContent = `Value: ${formatCurrency(data.value || 0, currencySign)}`;
-    }
-    if (volume) volume.textContent = `Volume: ${formatNumber(data.volume || 0)}`;
-    if (trades) trades.textContent = `Trades: ${formatNumber(data.numTrades || 0)}`;
-    if (exchange) exchange.textContent = `Exchange: ${data.exchange || 'N/A'}`;
-    if (industry) industry.textContent = `Industry: ${data.industry || 'N/A'}`;
-    if (sectorPercent) sectorPercent.textContent = `% of Sector: ${formatPercent(percentParent)}%`;
-    if (totalPercent) totalPercent.textContent = `% of Total: ${formatPercent(percentRoot)}%`;
-    if (items) items.textContent = `Items: ${formatNumber(data.nestedItemsCount || 0)}`;
+  }
+
+  private showElement(): void {
+    if (!this.element) return;
+    this.element.style.visibility = 'visible';
+    this.element.style.opacity = '1';
+    this.isVisible = true;
   }
 
   private position(event: MouseEvent): void {
@@ -234,26 +203,23 @@ export class TooltipComponent {
 
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-
     this.element.style.visibility = 'hidden';
     this.element.style.opacity = '1';
 
-    const { width: tooltipWidth, height: tooltipHeight } = this.element.getBoundingClientRect();
-
+    const { width, height } = this.element.getBoundingClientRect();
     const offset = LAYOUT.TOOLTIP_OFFSET;
     const left =
-      event.clientX + tooltipWidth + offset > viewportWidth
-        ? event.clientX - tooltipWidth - offset
+      event.clientX + width + offset > viewportWidth
+        ? event.clientX - width - offset
         : event.clientX + offset;
-
     const top =
-      event.clientY + tooltipHeight + offset > viewportHeight
-        ? event.clientY - tooltipHeight - offset
+      event.clientY + height + offset > viewportHeight
+        ? event.clientY - height - offset
         : event.clientY + offset;
 
     this.element.style.visibility = 'visible';
-    this.element.style.left = `${Math.max(0, Math.min(left, viewportWidth - tooltipWidth))}px`;
-    this.element.style.top = `${Math.max(0, Math.min(top, viewportHeight - tooltipHeight))}px`;
+    this.element.style.left = `${Math.max(0, Math.min(left, viewportWidth - width))}px`;
+    this.element.style.top = `${Math.max(0, Math.min(top, viewportHeight - height))}px`;
     this.element.style.opacity = '1';
   }
 
@@ -263,27 +229,20 @@ export class TooltipComponent {
     this.isVisible = false;
     this.isSticky = false;
     this.stopFollowing();
-
     this.element.style.opacity = '0';
+    this.clearHideTimeout();
 
-    if (this.hideTimeout !== null) {
-      clearTimeout(this.hideTimeout);
-    }
     this.hideTimeout = window.setTimeout(() => {
       this.hideTimeout = null;
-      if (this.element) {
-        this.element.style.background = 'white';
-        this.element.style.color = 'rgb(68, 68, 68)';
-        this.element.style.border = '1px solid rgb(214, 214, 214)';
-      }
+      if (!this.element) return;
+      this.element.style.background = 'white';
+      this.element.style.color = 'rgb(68, 68, 68)';
+      this.element.style.border = '1px solid rgb(214, 214, 214)';
     }, TRANSITIONS.TOOLTIP);
   }
 
   destroy(): void {
-    if (this.hideTimeout !== null) {
-      clearTimeout(this.hideTimeout);
-      this.hideTimeout = null;
-    }
+    this.clearHideTimeout();
     this.stopFollowing();
 
     if (this.container) {
@@ -291,13 +250,11 @@ export class TooltipComponent {
       this.container.removeEventListener('click', this.handleClick);
     }
 
-    if (this.element) {
-      this.element.remove();
-      this.element = null;
-      this.isVisible = false;
-      this.isSticky = false;
-      this.currentData = null;
-      this.container = null;
-    }
+    this.element?.remove();
+    this.element = null;
+    this.isVisible = false;
+    this.isSticky = false;
+    this.currentData = null;
+    this.container = null;
   }
 }
