@@ -66,14 +66,17 @@ export function isMarketDataResponse(value: unknown): value is MarketDataRespons
   }
 
   const candidate = securities as Record<string, unknown>;
+  const columns = candidate.columns;
+  const rows = candidate.data;
+
   return (
-    Array.isArray(candidate.columns) &&
-    candidate.columns.every((column: unknown) => typeof column === 'string') &&
-    Array.isArray(candidate.data) &&
-    candidate.data.every(
+    Array.isArray(columns) &&
+    columns.every((column: unknown) => typeof column === 'string') &&
+    Array.isArray(rows) &&
+    rows.every(
       (row: unknown) =>
         Array.isArray(row) &&
-        row.length === candidate.columns.length &&
+        row.length === columns.length &&
         row.every(
           (entry: unknown) =>
             entry === null ||
