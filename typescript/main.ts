@@ -1,7 +1,7 @@
 import { loadConfigFromURL } from './config.js';
 import { initializeUI } from './ui.js';
 
-async function initialize(): Promise<void> {
+function initialize(): void {
   loadConfigFromURL();
   initializeUI();
 }

@@ -1,5 +1,5 @@
-import type { Exchange } from '../types.js';
-import type { HierarchyNode as D3HierarchyNode } from 'd3';
+import type { HierarchyNode as D3HierarchyNode, HierarchyRectangularNode } from 'd3';
+import { isExchange, type Exchange, type Language } from '../types.js';
 
 export type RawSecurityValue = string | number | null;
 export type RawSecurityRow = RawSecurityValue[];
@@ -12,7 +12,7 @@ export interface MarketDataResponse {
 }
 
 export interface MarketData {
-  exchange: Exchange;
+  exchange: Exchange | null;
   country: string;
   type: string;
   sector: string;
@@ -39,63 +39,84 @@ export interface MarketData {
   isPortfolio?: boolean;
 }
 
-export interface DataParsingService {
-  parseMarketData(response: MarketDataResponse): MarketData[];
-  // parseHistoricalData(response: HistoricalDataResponse): HistoricalSector[];
+export interface HierarchyDatum {
+  data: MarketData;
+  children?: HierarchyDatum[];
 }
 
-export interface DataParser {
-  parseSecurityRow(columns: string[], row: RawSecurityRow): MarketData;
-  validateDataIntegrity(data: MarketDataResponse): boolean;
-}
-
-export interface ChartRenderer {
-  render(data: MarketData[], container: HTMLElement): void;
-  destroy(): void;
-}
-
-export type HierarchyNode = D3HierarchyNode<any> & {
-  x0?: number;
-  y0?: number;
-  x1?: number;
-  y1?: number;
-};
-
-export type TreemapNode = HierarchyNode;
+export type HierarchyNode = D3HierarchyNode<HierarchyDatum>;
+export type TreemapNode = HierarchyRectangularNode<HierarchyDatum>;
 
 export interface PathbarItem {
   name: string;
   node: HierarchyNode;
 }
 
-export function isLeafNode(node: any): boolean {
-  return !node.children || node.children.length === 0;
+export interface DataParser {
+  parseSecurityRow(columns: string[], row: RawSecurityRow): MarketData;
+  validateDataIntegrity(data: unknown): data is MarketDataResponse;
 }
 
-export function getNodeData(node: any): MarketData {
+export function isMarketDataResponse(value: unknown): value is MarketDataResponse {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+
+  const securities = (value as Record<string, unknown>).securities;
+  if (typeof securities !== 'object' || securities === null || Array.isArray(securities)) {
+    return false;
+  }
+
+  const candidate = securities as Record<string, unknown>;
+  const columns = candidate.columns;
+  const rows = candidate.data;
+
+  return (
+    Array.isArray(columns) &&
+    columns.every((column: unknown) => typeof column === 'string') &&
+    Array.isArray(rows) &&
+    rows.every(
+      (row: unknown) =>
+        Array.isArray(row) &&
+        row.length === columns.length &&
+        row.every(
+          (entry: unknown) =>
+            entry === null ||
+            typeof entry === 'string' ||
+            (typeof entry === 'number' && Number.isFinite(entry)),
+        ),
+    )
+  );
+}
+
+export function isLeafNode(node: HierarchyNode): boolean {
+  return !node.children?.length;
+}
+
+export function getNodeData(node: HierarchyNode): MarketData {
   return node.data.data;
 }
 
-export function getNodeChange(node: any): number {
-  const data = getNodeData(node);
-  return data?.priceChangePct || 0;
+export function getNodeChange(node: HierarchyNode): number {
+  return getNodeData(node).priceChangePct ?? 0;
 }
 
 export const dataParser: DataParser = {
   parseSecurityRow(columns: string[], row: RawSecurityRow): MarketData {
-    const data: Record<string, RawSecurityValue> = {};
-    columns.forEach((col, index) => {
-      data[col] = row[index] ?? null;
+    const data: Record<string, RawSecurityValue | undefined> = {};
+    columns.forEach((column, index) => {
+      data[column] = row[index] ?? null;
     });
 
-    const str = (v: RawSecurityValue | undefined): string =>
-      v !== null && v !== undefined ? String(v) : '';
-    const num = (v: RawSecurityValue | undefined): number =>
-      v !== null && v !== undefined ? Number(v) || 0 : 0;
+    const str = (value: RawSecurityValue | undefined): string =>
+      value !== null && value !== undefined ? String(value) : '';
+    const num = (value: RawSecurityValue | undefined): number => {
+      if (value === null || value === undefined) return 0;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
 
-    const exchangeValue = str(data.exchange);
+    const exchangeValue = str(data.exchange).trim().toLowerCase();
     return {
-      exchange: exchangeValue ? (exchangeValue.toLowerCase() as Exchange) : ('' as any),
+      exchange: isExchange(exchangeValue) ? exchangeValue : null,
       country: str(data.country),
       type: str(data.type),
       sector: str(data.sector),
@@ -121,8 +142,12 @@ export const dataParser: DataParser = {
     };
   },
 
-  validateDataIntegrity(data: MarketDataResponse): boolean {
-    return !!(data?.securities?.columns?.length && data?.securities?.data?.length);
+  validateDataIntegrity(value: unknown): value is MarketDataResponse {
+    return (
+      isMarketDataResponse(value) &&
+      value.securities.columns.length > 0 &&
+      value.securities.data.length > 0
+    );
   },
 };
 
@@ -138,7 +163,7 @@ export function parseMarketData(response: MarketDataResponse): MarketData[] {
 
 export function getDisplayName(
   data: MarketData,
-  language: string,
+  language: Language,
   exchangeLanguage: string | null,
 ): string {
   if (

@@ -4,8 +4,9 @@ import type {
   ExchangeRateData,
   CommodityData,
 } from './types.js';
+import type { DataType } from '../types.js';
 import { getConfig, EXCHANGE_INFO } from '../config.js';
-import { DataService } from '../services/api.js';
+import { DataService, isAbortError, toError } from '../services/api.js';
 export { fetchExchangeRates } from '../currency/index.js';
 
 export async function fetchHistoricalData(signal?: AbortSignal): Promise<HistoricalDataResponse> {
@@ -14,12 +15,16 @@ export async function fetchHistoricalData(signal?: AbortSignal): Promise<Histori
   const url = `https://raw.githubusercontent.com/finmap-org/${exchangeInfo.dataRepo}/refs/heads/main/history/${config.exchange}.json`;
 
   try {
-    return await DataService.fetchJson<HistoricalDataResponse>(url, signal);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
+    const data = await DataService.fetchJson(url, signal);
+    if (!isHistoricalDataResponse(data)) {
+      throw new TypeError('Invalid historical-data response');
+    }
+    return normalizeHistoricalData(data);
+  } catch (error: unknown) {
+    if (isAbortError(error)) {
       throw error;
     }
-    throw new Error(`Failed to fetch historical data: ${error}`, { cause: error });
+    throw new Error(`Failed to fetch historical data: ${toError(error).message}`, { cause: error });
   }
 }
 
@@ -28,9 +33,9 @@ export async function fetchCommodityData(signal?: AbortSignal): Promise<Commodit
     'https://raw.githubusercontent.com/finmap-org/data-commodity/refs/heads/main/marketdata/brent.json';
 
   try {
-    return await DataService.fetchJson<CommodityData>(url, signal);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
+    return parseCommodityData(await DataService.fetchJson(url, signal));
+  } catch (error: unknown) {
+    if (isAbortError(error)) {
       throw error;
     }
     console.warn('Failed to fetch commodity data:', error);
@@ -68,7 +73,7 @@ export function convertCurrency(
   };
 }
 
-export function calculateTotalValues(data: HistoricalDataResponse, dataType: string): number[] {
+export function calculateTotalValues(data: HistoricalDataResponse, dataType: DataType): number[] {
   return data.dates.map((_, index) => {
     return data.sectors.reduce((total, sector) => {
       if (sector.sectorName === '') return total;
@@ -78,7 +83,7 @@ export function calculateTotalValues(data: HistoricalDataResponse, dataType: str
   });
 }
 
-function getValueByDataType(sector: HistoricalSector, dataType: string, index: number): number {
+function getValueByDataType(sector: HistoricalSector, dataType: DataType, index: number): number {
   switch (dataType) {
     case 'marketcap':
       return sector.marketCap[index] || 0;
@@ -89,4 +94,92 @@ function getValueByDataType(sector: HistoricalSector, dataType: string, index: n
     default:
       return sector.marketCap[index] || 0;
   }
+}
+
+const HISTORICAL_SERIES_KEYS = [
+  'itemsNumber',
+  'marketCap',
+  'value',
+  'volume',
+  'priceChangePct',
+  'tradesNumber',
+] as const;
+
+function isHistoricalDataResponse(value: unknown): value is HistoricalDataResponse {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+
+  const candidate = value as Record<string, unknown>;
+  if (
+    !Array.isArray(candidate.dates) ||
+    !candidate.dates.every((date: unknown) => typeof date === 'string') ||
+    !Array.isArray(candidate.sectors)
+  ) {
+    return false;
+  }
+
+  const dateCount = candidate.dates.length;
+
+  return candidate.sectors.every((sector: unknown) => {
+    if (typeof sector !== 'object' || sector === null || Array.isArray(sector)) {
+      return false;
+    }
+
+    const item = sector as Record<string, unknown>;
+    return (
+      typeof item.sectorName === 'string' &&
+      HISTORICAL_SERIES_KEYS.every(key => {
+        const series = item[key];
+        return (
+          Array.isArray(series) &&
+          series.length <= dateCount &&
+          series.every((entry: unknown) => typeof entry === 'number' && Number.isFinite(entry))
+        );
+      })
+    );
+  });
+}
+
+function normalizeHistoricalData(data: HistoricalDataResponse): HistoricalDataResponse {
+  const dateCount = data.dates.length;
+
+  const padSeries = (series: number[]): number[] =>
+    series.length === dateCount
+      ? series
+      : [...Array.from({ length: dateCount - series.length }, () => 0), ...series];
+
+  return {
+    ...data,
+    sectors: data.sectors.map(sector => ({
+      ...sector,
+      itemsNumber: padSeries(sector.itemsNumber),
+      marketCap: padSeries(sector.marketCap),
+      value: padSeries(sector.value),
+      volume: padSeries(sector.volume),
+      priceChangePct: padSeries(sector.priceChangePct),
+      tradesNumber: padSeries(sector.tradesNumber),
+    })),
+  };
+}
+
+function parseCommodityData(value: unknown): CommodityData {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TypeError('Invalid commodity-data response');
+  }
+
+  const data: CommodityData = {};
+
+  for (const [date, rawValue] of Object.entries(value as Record<string, unknown>)) {
+    const amount =
+      typeof rawValue === 'number'
+        ? rawValue
+        : typeof rawValue === 'string' && rawValue.trim() !== ''
+          ? Number(rawValue)
+          : Number.NaN;
+
+    if (Number.isFinite(amount)) {
+      data[date] = amount;
+    }
+  }
+
+  return data;
 }

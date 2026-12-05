@@ -1,21 +1,24 @@
+import type { Selection } from 'd3';
+import type { HierarchyNode, MarketData, TreemapNode } from './types.js';
 import { TRANSITIONS } from './constants.js';
 import { isLeafNode, getNodeData } from './types.js';
-import type { MarketData } from './types.js';
 
 interface InteractionCallbacks {
-  onDrill: (node: any) => void;
+  onDrill: (node: HierarchyNode) => void;
   onShowCompany: (data: MarketData) => void;
-  onShowTooltip: (data: MarketData, event: MouseEvent, node?: any) => void;
+  onShowTooltip: (data: MarketData, event: MouseEvent, node?: HierarchyNode) => void;
   onHideTooltip: () => void;
-  onNodeAtPosition: (event: MouseEvent) => any;
+  onNodeAtPosition: (event: MouseEvent) => TreemapNode | null;
   isTransitioning: () => boolean;
 }
+
+type CanvasSelection = Selection<HTMLCanvasElement, unknown, null, undefined>;
 
 export class InteractionHandler {
   private canvas: HTMLCanvasElement | null = null;
   private callbacks: InteractionCallbacks | null = null;
   private eventListeners: Map<string, EventListener> = new Map();
-  private lastHoveredNode: any = null;
+  private lastHoveredNode: TreemapNode | null = null;
 
   init(canvas: HTMLCanvasElement, callbacks: InteractionCallbacks): void {
     this.destroy();
@@ -28,47 +31,33 @@ export class InteractionHandler {
     if (!this.canvas || !this.callbacks) return;
 
     const canvasSelection = d3.select(this.canvas);
-
-    const clickHandler = this.createClickHandler();
-    const mouseMoveHandler = this.createMouseMoveHandler(canvasSelection);
-    const mouseEnterHandler = this.createMouseEnterHandler(canvasSelection);
-    const mouseLeaveHandler = this.createMouseLeaveHandler(canvasSelection);
-
-    this.registerListener('click', clickHandler);
-    this.registerListener('mousemove', mouseMoveHandler);
-    this.registerListener('mouseenter', mouseEnterHandler);
-    this.registerListener('mouseleave', mouseLeaveHandler);
+    this.registerListener('click', this.createClickHandler());
+    this.registerListener('mousemove', this.createMouseMoveHandler(canvasSelection));
+    this.registerListener('mouseenter', this.createMouseEnterHandler(canvasSelection));
+    this.registerListener('mouseleave', this.createMouseLeaveHandler(canvasSelection));
   }
 
-  private createClickHandler() {
-    return (event: Event) => {
-      if (!this.callbacks) return;
-      const mouseEvent = event as MouseEvent;
-      if (this.callbacks.isTransitioning()) return;
+  private createClickHandler(): EventListener {
+    return (event: Event): void => {
+      if (!this.callbacks || this.callbacks.isTransitioning()) return;
 
-      const node = this.callbacks.onNodeAtPosition(mouseEvent);
+      const node = this.callbacks.onNodeAtPosition(event as MouseEvent);
       if (!node) return;
 
-      const isLeaf = isLeafNode(node);
-      const data = getNodeData(node);
-
-      if (isLeaf) {
-        this.callbacks.onShowCompany(data);
+      if (isLeafNode(node)) {
+        this.callbacks.onShowCompany(getNodeData(node));
       } else {
         this.callbacks.onDrill(node);
       }
     };
   }
 
-  private createMouseMoveHandler(canvasSelection: any) {
-    return (event: Event) => {
-      if (!this.callbacks) return;
+  private createMouseMoveHandler(canvasSelection: CanvasSelection): EventListener {
+    return (event: Event): void => {
+      if (!this.callbacks || this.callbacks.isTransitioning()) return;
+
       const mouseEvent = event as MouseEvent;
-      if (this.callbacks.isTransitioning()) return;
-
       const node = this.callbacks.onNodeAtPosition(mouseEvent);
-
-      // Optimize: only update if node changed
       if (node === this.lastHoveredNode) return;
       this.lastHoveredNode = node;
 
@@ -78,34 +67,28 @@ export class InteractionHandler {
         return;
       }
 
-      const data = getNodeData(node);
-      this.callbacks.onShowTooltip(data, mouseEvent, node);
+      this.callbacks.onShowTooltip(getNodeData(node), mouseEvent, node);
       canvasSelection.style('cursor', 'pointer');
     };
   }
 
-  private createMouseEnterHandler(canvasSelection: any) {
-    return () => {
-      if (this.callbacks && !this.callbacks.isTransitioning()) {
-        canvasSelection
-          .transition()
-          .duration(TRANSITIONS.HOVER)
-          .style('filter', 'brightness(1.05)');
-      }
+  private createMouseEnterHandler(canvasSelection: CanvasSelection): EventListener {
+    return (): void => {
+      if (!this.callbacks || this.callbacks.isTransitioning()) return;
+
+      canvasSelection.transition().duration(TRANSITIONS.HOVER).style('filter', 'brightness(1.05)');
     };
   }
 
-  private createMouseLeaveHandler(canvasSelection: any) {
-    return () => {
+  private createMouseLeaveHandler(canvasSelection: CanvasSelection): EventListener {
+    return (): void => {
       this.lastHoveredNode = null;
       canvasSelection
         .transition()
         .duration(TRANSITIONS.HOVER)
         .style('filter', 'brightness(1)')
         .style('cursor', 'default');
-      if (this.callbacks) {
-        this.callbacks.onHideTooltip();
-      }
+      this.callbacks?.onHideTooltip();
     };
   }
 
@@ -118,9 +101,12 @@ export class InteractionHandler {
   destroy(): void {
     if (this.canvas) {
       this.eventListeners.forEach((listener, eventType) => {
-        this.canvas!.removeEventListener(eventType, listener);
+        this.canvas?.removeEventListener(eventType, listener);
       });
-      this.eventListeners.clear();
     }
+    this.eventListeners.clear();
+    this.lastHoveredNode = null;
+    this.canvas = null;
+    this.callbacks = null;
   }
 }

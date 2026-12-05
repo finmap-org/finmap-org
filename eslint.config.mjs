@@ -38,7 +38,7 @@ export default [
       sourceType: 'module',
       parser: tsParser,
       parserOptions: {
-        project: './tsconfig.json',
+        projectService: true,
       },
       globals: {
         ...globals.browser,

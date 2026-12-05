@@ -1,7 +1,36 @@
 import type { NewsItem, CompanyInfo } from './types.js';
-import type { Language } from '../types.js';
+import type { Exchange, Language } from '../types.js';
 import { getConfig } from '../config.js';
-import { DataService } from '../services/api.js';
+import { DataService, isAbortError } from '../services/api.js';
+
+interface TimedNewsItem extends NewsItem {
+  timestamp: number;
+}
+
+type UnknownRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): UnknownRecord | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
+}
+
+function getValueAtPath(value: unknown, ...path: string[]): unknown {
+  let current = value;
+
+  for (const key of path) {
+    const record = asRecord(current);
+    if (!record) return undefined;
+    current = record[key];
+  }
+
+  return current;
+}
+
+function getStringAtPath(value: unknown, ...path: string[]): string {
+  const result = getValueAtPath(value, ...path);
+  return typeof result === 'string' ? result : '';
+}
 
 export function escapeHtml(str: string): string {
   if (!str) return '';
@@ -19,81 +48,48 @@ export async function fetchNews(
   date: string,
   signal?: AbortSignal,
 ): Promise<NewsItem[]> {
-  const config = getConfig();
+  const { language } = getConfig();
+  const languageParams: Record<Language, string> = {
+    en: 'hl=en-US&gl=US&ceid=US:en',
+    ru: 'hl=ru&gl=RU&ceid=RU:ru',
+    tr: 'hl=tr-TR&gl=TR&ceid=TR:tr',
+    cn: 'hl=zh-HK&gl=HK&ceid=HK:zh-Hant',
+  };
 
-  let newsLang: string;
-  let displayName: string;
-
-  switch (config.language) {
-    case 'en':
-      newsLang = 'hl=en-US&gl=US&ceid=US:en';
-      displayName = companyName;
-      break;
-    case 'ru':
-      newsLang = 'hl=ru&gl=RU&ceid=RU:ru';
-      displayName = companyName;
-      break;
-    case 'tr':
-      newsLang = 'hl=tr-TR&gl=TR&ceid=TR:tr';
-      displayName = companyName;
-      break;
-    case 'cn':
-      newsLang = 'hl=zh-HK&gl=HK&ceid=HK:zh-Hant';
-      displayName = companyName;
-      break;
-    default:
-      newsLang = 'hl=en-US&gl=US&ceid=US:en';
-      displayName = companyName;
-      break;
-  }
-
-  const newsQuery = encodeURIComponent(displayName.split(' ').slice(0, 2).join(' '));
+  const newsQuery = encodeURIComponent(companyName.split(' ').slice(0, 2).join(' '));
   const formattedDate = date.replace(/\//g, '-');
-  const url = `https://news.finmap.org/${config.language}:${ticker}.xml?q=${newsQuery}+before:${formattedDate}&${newsLang}&_=${new Date().toISOString().split(':')[0]}`;
+  const url = `https://news.finmap.org/${language}:${ticker}.xml?q=${newsQuery}+before:${formattedDate}&${languageParams[language]}&_=${new Date().toISOString().split(':')[0]}`;
 
   try {
     const xmlText = await DataService.fetchText(url, signal);
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
-
-    // Check for parsing errors
-    const parserError = xmlDoc.querySelector('parsererror');
-    if (parserError) {
+    const xmlDoc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (xmlDoc.querySelector('parsererror')) {
       throw new Error('XML parsing failed');
     }
 
-    const items = Array.from(xmlDoc.getElementsByTagName('item'));
-
-    const newsItems = items
+    const newsItems: TimedNewsItem[] = Array.from(xmlDoc.getElementsByTagName('item'))
       .map(item => {
-        const title = item.getElementsByTagName('title')[0]?.textContent || '';
-        const link = item.getElementsByTagName('link')[0]?.textContent || '';
-        const pubDate = item.getElementsByTagName('pubDate')[0]?.textContent || '';
-        const source = item.getElementsByTagName('source')[0]?.textContent || '';
-        const sourceUrl = item.getElementsByTagName('source')[0]?.getAttribute('url') || '';
+        const title = item.getElementsByTagName('title')[0]?.textContent?.trim() ?? '';
+        const link = item.getElementsByTagName('link')[0]?.textContent?.trim() ?? '';
+        const pubDate = item.getElementsByTagName('pubDate')[0]?.textContent ?? '';
+        const source = item.getElementsByTagName('source')[0]?.textContent?.trim() ?? '';
+        const sourceUrl = item.getElementsByTagName('source')[0]?.getAttribute('url')?.trim() ?? '';
 
         return {
-          title: title.trim(),
-          link: link.trim(),
+          title,
+          link,
           pubDate: formatNewsDate(pubDate),
-          source: source.trim(),
-          sourceUrl: sourceUrl.trim(),
-          originalPubDate: pubDate,
+          source,
+          sourceUrl,
+          timestamp: Date.parse(pubDate) || 0,
         };
       })
-      .filter(item => item.title && item.link);
+      .filter(item => item.title.length > 0 && item.link.length > 0)
+      .sort((a, b) => b.timestamp - a.timestamp);
 
-    // Sort by original date (newest first)
-    newsItems.sort(
-      (a, b) => new Date(b.originalPubDate).getTime() - new Date(a.originalPubDate).getTime(),
-    );
-
-    // Remove the temporary originalPubDate field
-    return newsItems.map(({ originalPubDate, ...item }) => item);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw error;
-    }
+    return newsItems.map(({ timestamp: _timestamp, ...item }) => item);
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error;
     console.warn('Failed to fetch news:', error);
     return [];
   }
@@ -102,32 +98,28 @@ export async function fetchNews(
 function formatNewsDate(pubDateStr: string): string {
   if (!pubDateStr) return '';
 
-  try {
-    const date = new Date(pubDateStr);
-    if (isNaN(date.getTime())) return pubDateStr;
+  const date = new Date(pubDateStr);
+  if (Number.isNaN(date.getTime())) return pubDateStr;
 
-    const options: Intl.DateTimeFormatOptions = {
-      month: 'long',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    };
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'long',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  };
 
-    return date.toLocaleDateString('en-US', options);
-  } catch {
-    return pubDateStr;
-  }
+  return date.toLocaleDateString('en-US', options);
 }
 
 export async function fetchCompanyInfo(
-  exchange: string,
+  exchange: Exchange | null,
   ticker: string,
   wikiPageIdEng?: string,
   wikiPageIdOriginal?: string,
   signal?: AbortSignal,
 ): Promise<CompanyInfo | null> {
-  const config = getConfig();
+  const { language } = getConfig();
 
   try {
     switch (exchange) {
@@ -137,43 +129,36 @@ export async function fetchCompanyInfo(
       case 'us-all':
         return await fetchUSCompanyInfo(exchange, ticker, signal);
       case 'moex':
-        return await fetchWikiInfo(wikiPageIdEng, wikiPageIdOriginal, config.language, signal);
+        return await fetchWikiInfo(wikiPageIdEng, wikiPageIdOriginal, language, signal);
       case 'hkex':
-        return await fetchHKCompanyInfo(ticker, config.language, signal);
+        return await fetchHKCompanyInfo(ticker, language, signal);
       default:
         return null;
     }
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw error;
-    }
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error;
     console.warn('Failed to fetch company info:', error);
     return null;
   }
 }
 
+type USExchange = Extract<Exchange, 'nasdaq' | 'nyse' | 'amex' | 'us-all'>;
+
 async function fetchUSCompanyInfo(
-  exchange: string,
+  exchange: USExchange,
   ticker: string,
   signal?: AbortSignal,
 ): Promise<CompanyInfo | null> {
   const url = `https://raw.githubusercontent.com/finmap-org/data-us/refs/heads/main/securities/${exchange}/${ticker[0]}/${ticker}.json`;
 
   try {
-    const json = await DataService.fetchJson<any>(url, signal);
-    const description = json.data?.CompanyDescription?.value || '';
-    const sourceLink = json.data?.CompanyUrl?.value || '';
-
+    const response = await DataService.fetchJson(url, signal);
+    const description = getStringAtPath(response, 'data', 'CompanyDescription', 'value').trim();
+    const sourceLink = getStringAtPath(response, 'data', 'CompanyUrl', 'value').trim();
     if (!description && !sourceLink) return null;
-
-    return {
-      description: description.trim(),
-      sourceLink: sourceLink.trim(),
-    };
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw error;
-    }
+    return { description, sourceLink };
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error;
     console.warn(`Failed to fetch US company info for ${ticker}:`, error);
     return null;
   }
@@ -181,79 +166,57 @@ async function fetchUSCompanyInfo(
 
 async function fetchHKCompanyInfo(
   ticker: string,
-  language: string,
+  language: Language,
   signal?: AbortSignal,
 ): Promise<CompanyInfo | null> {
   const lang = language === 'cn' ? 'chi' : 'eng';
   const url = `https://raw.githubusercontent.com/finmap-org/data-hongkong/refs/heads/main/securities/hkex/${lang}/${ticker[0]}/${ticker}.json`;
 
   try {
-    const json = await DataService.fetchJson<any>(url, signal);
-    const description = json.data?.quote?.summary || '';
-    const sourceLink = ''; // No URL available in the data
-
-    if (!description && !sourceLink) return null;
-
-    return {
-      description: description.trim(),
-      sourceLink: sourceLink.trim(),
-    };
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw error;
-    }
+    const response = await DataService.fetchJson(url, signal);
+    const description = getStringAtPath(response, 'data', 'quote', 'summary').trim();
+    if (!description) return null;
+    return { description, sourceLink: '' };
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error;
     console.warn(`Failed to fetch HK company info for ${ticker}:`, error);
     return null;
   }
 }
 
 async function fetchWikiInfo(
-  wikiPageIdEng?: string,
-  wikiPageIdOriginal?: string,
-  language?: string,
+  wikiPageIdEng: string | undefined,
+  wikiPageIdOriginal: string | undefined,
+  language: Language,
   signal?: AbortSignal,
 ): Promise<CompanyInfo | null> {
-  // Determine which wiki page ID to use based on language
-  let wikiPageId: string;
-  const config = getConfig();
-  const lang: Language = config.language;
+  const wikiPageId = language === 'ru' && wikiPageIdOriginal ? wikiPageIdOriginal : wikiPageIdEng;
+  if (!wikiPageId) return null;
 
-  if (language === 'ru' && wikiPageIdOriginal) {
-    wikiPageId = wikiPageIdOriginal;
-  } else if (wikiPageIdEng) {
-    wikiPageId = wikiPageIdEng;
-  } else {
-    return null;
-  }
-
-  // Convert string to number if valid
-  const pageId = parseInt(wikiPageId);
-  if (!pageId || isNaN(pageId)) return null;
+  const pageId = Number(wikiPageId);
+  if (!Number.isSafeInteger(pageId) || pageId <= 0) return null;
 
   try {
-    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&pageids=${pageId}&prop=extracts&exintro&explaintext&format=json&origin=*`;
+    const url = `https://${language}.wikipedia.org/w/api.php?action=query&pageids=${pageId}&prop=extracts&exintro&explaintext&format=json&origin=*`;
+    const response = await DataService.fetchJson(url, signal);
+    const pages = asRecord(getValueAtPath(response, 'query', 'pages'));
 
-    const json = await DataService.fetchJson<any>(url, signal);
-    const pages = (json.query?.pages as Record<string, any>) || {};
-    const pageIds = Object.keys(pages);
-    if (pageIds.length === 0) return null;
+    if (!pages) return null;
+    const firstPageEntry = Object.entries(pages)[0];
+    if (!firstPageEntry) return null;
 
-    const firstPageId = Number(pageIds[0]);
-    const page = pages[firstPageId];
+    const [pageKey, page] = firstPageEntry;
+    if (Number(pageKey) < 0) return null;
 
-    // Check if page exists (negative ID means page doesn't exist)
-    if (firstPageId < 0 || !page?.extract) {
-      return null;
-    }
+    const description = getStringAtPath(page, 'extract').trim();
+    if (!description) return null;
 
-    const description = page.extract.trim();
-    const sourceLink = `https://${lang}.wikipedia.org/wiki/?curid=${pageId}`;
-
-    return { description, sourceLink };
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw error;
-    }
+    return {
+      description,
+      sourceLink: `https://${language}.wikipedia.org/wiki/?curid=${pageId}`,
+    };
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error;
     console.warn(`Failed to fetch company info for page ${pageId}:`, error);
     return null;
   }

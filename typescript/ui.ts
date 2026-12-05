@@ -1,6 +1,5 @@
 import type { MarketData } from './treemap/types.js';
-import type { ChartRenderer } from './types.js';
-import { isSearchableChart } from './types.js';
+import { isChartType, isExchange, isSearchableChart, type ChartRenderer } from './types.js';
 import { fetchMarketData } from './treemap/data.js';
 import { TreemapChart } from './treemap/index.js';
 import { HistogramChart } from './histogram/index.js';
@@ -16,9 +15,10 @@ import {
 import { toggleCurrency } from './currency/data.js';
 import { OverlayComponent } from './overlay/index.js';
 import { getExchangeRate } from './currency/index.js';
+import { HttpError, isAbortError, toError } from './services/api.js';
 import { formatDisplayDate } from './utils.js';
 
-let currentRenderer: ChartRenderer | null = null;
+let currentRenderer: ChartRenderer<MarketData> | null = null;
 let currentData: MarketData[] = [];
 let currentFetchController: AbortController | null = null;
 let activePortfolioCsv: string | null = null;
@@ -31,185 +31,191 @@ export function initializeUI(): void {
   setupMenu();
   setupShareFeature();
   setupInstallFeature();
-  renderChart();
+  void renderChart();
 }
 
 function setupEventListeners(): void {
-  const dateInput = document.getElementById('date') as HTMLInputElement;
-  const searchInput = document.getElementById('search') as HTMLInputElement;
-  const fileInput = document.getElementById('inputFile') as HTMLInputElement;
+  setupDateInput();
+  setupSearchInput();
+  setupFileInput();
+  setupPortfolioControls();
+  setupDocumentActions();
+}
 
-  if (dateInput) {
-    dateInput.addEventListener('change', async () => {
-      const dateParts = dateInput.value.split('-');
-      if (dateParts.length === 3 && dateParts[0] && dateParts[1] && dateParts[2]) {
-        const formattedDate = `${dateParts[0]}/${dateParts[1].padStart(2, '0')}/${dateParts[2].padStart(2, '0')}`;
-        updateConfig({ date: formattedDate });
+function setupDateInput(): void {
+  const dateInput = document.getElementById('date');
+  if (!(dateInput instanceof HTMLInputElement)) return;
 
-        const currentConfig = getConfig();
-        const currentExchangeInfo = EXCHANGE_INFO[currentConfig.exchange];
-        if (currentExchangeInfo) {
-          try {
-            const currencyExchangeRate = await getExchangeRate(
-              currentExchangeInfo.nativeCurrency,
-              'USD',
-              currentConfig.date,
-            );
-            updateConfig({ currencyExchangeRate });
-          } catch (error) {
-            console.warn('Failed to fetch exchange rate:', error);
-          }
-        }
+  dateInput.addEventListener('change', async () => {
+    const [year, month, day] = dateInput.value.split('-');
+    if (!year || !month || !day) return;
 
-        renderChart();
-      }
-    });
-  }
+    const formattedDate = `${year}/${month.padStart(2, '0')}/${day.padStart(2, '0')}`;
+    updateConfig({ date: formattedDate });
 
-  if (searchInput) {
-    searchInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const query = (e.target as HTMLInputElement).value.trim();
-        if (query && isSearchableChart(currentRenderer)) {
-          currentRenderer.searchAndHighlight(query);
-        }
-        (e.target as HTMLInputElement).value = '';
-      }
-    });
-  }
+    const currentConfig = getConfig();
+    const exchangeInfo = EXCHANGE_INFO[currentConfig.exchange];
+    try {
+      const currencyExchangeRate = await getExchangeRate(
+        exchangeInfo.nativeCurrency,
+        'USD',
+        currentConfig.date,
+      );
+      updateConfig({ currencyExchangeRate });
+    } catch (error: unknown) {
+      console.warn('Failed to fetch exchange rate:', error);
+    }
 
-  if (fileInput) {
-    fileInput.addEventListener('change', event => {
-      const file = (event.target as HTMLInputElement).files?.[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = e => {
-          const csvContent = e.target?.result as string;
-          if (csvContent) {
-            activePortfolioCsv = csvContent;
-            updateFilterVisibility();
-            renderChart();
-            const portfolioDialog = document.getElementById(
-              'portfolio-dialog',
-            ) as HTMLDialogElement | null;
-            if (portfolioDialog && portfolioDialog.open) {
-              portfolioDialog.close();
-            }
-          }
-        };
-        reader.readAsText(file);
-      }
-      (event.target as HTMLInputElement).value = '';
-    });
-  }
+    await renderChart();
+  });
+}
 
-  const filterLabel = document.getElementById('inputFileLabel');
-  const portfolioDialog = document.getElementById('portfolio-dialog') as HTMLDialogElement | null;
-  const portfolioSelectBtn = document.getElementById('portfolio-select-btn');
-  const portfolioCloseBtn = document.getElementById('portfolio-close-btn');
+function setupSearchInput(): void {
+  const searchInput = document.getElementById('search');
+  if (!(searchInput instanceof HTMLInputElement)) return;
 
-  if (filterLabel) {
-    filterLabel.addEventListener('click', event => {
-      event.preventDefault();
-      const hasFilter = activePortfolioCsv !== null;
-      if (hasFilter) {
-        activePortfolioCsv = null;
+  searchInput.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+
+    const query = searchInput.value.trim();
+    if (query && isSearchableChart(currentRenderer)) {
+      currentRenderer.searchAndHighlight(query);
+    }
+    searchInput.value = '';
+  });
+}
+
+function setupFileInput(): void {
+  const fileInput = document.getElementById('inputFile');
+  if (!(fileInput instanceof HTMLInputElement)) return;
+
+  fileInput.addEventListener('change', event => {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const file = input.files?.[0];
+
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (loadEvent: ProgressEvent<FileReader>): void => {
+        const csvContent = loadEvent.target?.result;
+        if (typeof csvContent !== 'string' || csvContent.length === 0) return;
+
+        activePortfolioCsv = csvContent;
         updateFilterVisibility();
-        renderChart();
-      } else if (portfolioDialog) {
-        portfolioDialog.showModal();
-      }
-    });
+        void renderChart();
+
+        const dialog = document.getElementById('portfolio-dialog');
+        if (dialog instanceof HTMLDialogElement && dialog.open) {
+          dialog.close();
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    input.value = '';
+  });
+}
+
+function setupPortfolioControls(): void {
+  const filterLabel = document.getElementById('inputFileLabel');
+  const dialog = document.getElementById('portfolio-dialog');
+  const selectButton = document.getElementById('portfolio-select-btn');
+  const closeButton = document.getElementById('portfolio-close-btn');
+  const fileInput = document.getElementById('inputFile');
+
+  filterLabel?.addEventListener('click', event => {
+    event.preventDefault();
+    if (activePortfolioCsv !== null) {
+      activePortfolioCsv = null;
+      updateFilterVisibility();
+      void renderChart();
+    } else if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+    }
+  });
+
+  if (selectButton && fileInput instanceof HTMLInputElement) {
+    selectButton.addEventListener('click', () => fileInput.click());
   }
 
-  if (portfolioSelectBtn && fileInput) {
-    portfolioSelectBtn.addEventListener('click', () => {
-      fileInput.click();
-    });
+  if (closeButton && dialog instanceof HTMLDialogElement) {
+    closeButton.addEventListener('click', () => dialog.close());
   }
 
-  if (portfolioCloseBtn && portfolioDialog) {
-    portfolioCloseBtn.addEventListener('click', () => {
-      portfolioDialog.close();
+  if (dialog instanceof HTMLDialogElement) {
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
     });
   }
+}
 
-  if (portfolioDialog) {
-    portfolioDialog.addEventListener('click', event => {
-      if (event.target === portfolioDialog) {
-        portfolioDialog.close();
-      }
-    });
-  }
-
+function setupDocumentActions(): void {
   document.addEventListener('click', async event => {
-    const target = event.target as HTMLElement;
+    if (!(event.target instanceof HTMLElement)) return;
+    const target = event.target;
 
-    if (target.dataset.chartType) {
+    const chartType = target.dataset.chartType;
+    if (isChartType(chartType)) {
       event.preventDefault();
-      updateConfig({ chartType: target.dataset.chartType as any });
-      renderChart();
+      updateConfig({ chartType });
+      await renderChart();
       return;
     }
 
-    if (target.dataset.exchange) {
+    const exchange = target.dataset.exchange;
+    if (isExchange(exchange)) {
       event.preventDefault();
       cleanupOnConfigChange();
-      updateConfig({ exchange: target.dataset.exchange as any });
+      updateConfig({ exchange });
 
-      const currentConfig = getConfig();
-      const currentExchangeInfo = EXCHANGE_INFO[currentConfig.exchange];
-      if (currentExchangeInfo) {
-        try {
-          const currencyExchangeRate = await getExchangeRate(
-            currentExchangeInfo.nativeCurrency,
-            'USD',
-            currentConfig.date,
-          );
-          updateConfig({ currencyExchangeRate });
-        } catch (error) {
-          console.warn('Failed to fetch exchange rate:', error);
-        }
+      const config = getConfig();
+      const exchangeInfo = EXCHANGE_INFO[config.exchange];
+      try {
+        const currencyExchangeRate = await getExchangeRate(
+          exchangeInfo.nativeCurrency,
+          'USD',
+          config.date,
+        );
+        updateConfig({ currencyExchangeRate });
+      } catch (error: unknown) {
+        console.warn('Failed to fetch exchange rate:', error);
       }
 
       updateDateInputLimits();
-      renderChart();
+      await renderChart();
       return;
     }
 
-    const currencyBtn =
-      (target.closest('[data-action="currency-toggle"]') as HTMLElement) ||
+    const currencyButton =
+      target.closest<HTMLElement>('[data-action="currency-toggle"]') ??
       (target.id === 'currencyToggle' ? target : null);
 
-    if (currencyBtn) {
+    if (currencyButton) {
       event.preventDefault();
+      if (currencyButton.hasAttribute('currency-toggle-disabled')) return;
 
-      if (currencyBtn.hasAttribute('currency-toggle-disabled')) {
-        return;
+      const config = getConfig();
+      const exchangeInfo = EXCHANGE_INFO[config.exchange];
+      if (exchangeInfo.nativeCurrency === 'USD') return;
+
+      cleanupOnConfigChange();
+      toggleCurrency();
+      const newConfig = getConfig();
+      currencyButton.textContent = newConfig.currency;
+
+      try {
+        const currencyExchangeRate = await getExchangeRate(
+          exchangeInfo.nativeCurrency,
+          'USD',
+          newConfig.date,
+        );
+        updateConfig({ currencyExchangeRate });
+      } catch (error: unknown) {
+        console.warn('Failed to fetch exchange rate:', error);
       }
 
-      const currentConfig = getConfig();
-      const currentExchangeInfo = EXCHANGE_INFO[currentConfig.exchange];
-      if (currentExchangeInfo && currentExchangeInfo.nativeCurrency !== 'USD') {
-        cleanupOnConfigChange();
-        toggleCurrency();
-        const newConfig = getConfig();
-        currencyBtn.textContent = newConfig.currency;
-
-        try {
-          const currencyExchangeRate = await getExchangeRate(
-            currentExchangeInfo.nativeCurrency,
-            'USD',
-            newConfig.date,
-          );
-          updateConfig({ currencyExchangeRate });
-        } catch (error) {
-          console.warn('Failed to fetch exchange rate:', error);
-        }
-
-        renderChart();
-      }
+      await renderChart();
       return;
     }
 
@@ -217,9 +223,8 @@ function setupEventListeners(): void {
       event.preventDefault();
       cleanupOnConfigChange();
       toggleLanguage();
-      const newConfig = getConfig();
-      target.textContent = newConfig.language;
-      renderChart();
+      target.textContent = getConfig().language;
+      await renderChart();
       return;
     }
 
@@ -227,8 +232,7 @@ function setupEventListeners(): void {
       event.preventDefault();
       activePortfolioCsv = null;
       updateFilterVisibility();
-      renderChart();
-      return;
+      await renderChart();
     }
   });
 }
@@ -306,16 +310,16 @@ export async function renderChart(): Promise<void> {
 
     updateUIState();
     hideLoadingState(container);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
+  } catch (error: unknown) {
+    if (isAbortError(error)) {
       return;
     }
-    if (error?.name === 'HttpError' && error?.status === 404) {
+    if (error instanceof HttpError && error.status === 404) {
       const config = getConfig();
       handle404Error(config.date, config.exchange);
       return;
     }
-    showErrorState(error as Error);
+    showErrorState(toError(error));
   }
 }
 
@@ -341,17 +345,17 @@ function handle404Error(requestedDateStr: string, exchange: keyof typeof EXCHANG
 
     desc.textContent = `No data is available for ${formattedReq}. Show the chart for ${formattedFallback}, ${dateDesc}?`;
 
-    const onYes = () => {
+    const onYes = (): void => {
       cleanupDialog();
       updateConfig({ date: fallbackDateStr });
-      renderChart();
+      void renderChart();
     };
 
-    const onNo = () => {
+    const onNo = (): void => {
       cleanupDialog();
     };
 
-    const cleanupDialog = () => {
+    const cleanupDialog = (): void => {
       yesBtn.removeEventListener('click', onYes);
       noBtn.removeEventListener('click', onNo);
       dialog.removeEventListener('cancel', onNo);
@@ -544,9 +548,12 @@ function hideLoadingState(container: HTMLElement): void {
 
 function showErrorState(error: Error): void {
   const container = document.getElementById('chart');
-  if (container) {
-    container.innerHTML = `<div class="error">Error: ${error.message}</div>`;
-  }
+  if (!container) return;
+
+  const errorElement = document.createElement('div');
+  errorElement.className = 'error';
+  errorElement.textContent = `Error: ${error.message}`;
+  container.replaceChildren(errorElement);
 }
 
 function setupShareFeature(): void {
