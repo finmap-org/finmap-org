@@ -13,20 +13,19 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noEmit": false,
     "outDir": "./js",
     "rootDir": "./typescript",
-    "declaration": true,
-    "declarationMap": true,
     "sourceMap": true,
     "lib": [
       "es2025",
-      "dom",
-      "webworker"
+      "dom"
     ],
     "types": [
       "d3"
-    ]
+    ],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmitOnError": true
   },
   "include": [
     "typescript/**/*"

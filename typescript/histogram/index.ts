@@ -4,8 +4,8 @@ import type {
   HistoricalDataResponse,
   ExchangeRateData,
   CommodityData,
-  PlotlyTrace,
 } from './types.js';
+import type { Config, Data, Layout } from 'plotly.js-dist-min';
 import {
   fetchHistoricalData,
   fetchExchangeRates,
@@ -17,7 +17,7 @@ import { getConfig, EXCHANGE_INFO } from '../config.js';
 import { getCurrencyInfo } from '../currency/index.js';
 import { isAbortError, toError } from '../services/api.js';
 
-const PLOT_CONFIG: Plotly.Config = {
+const PLOT_CONFIG: Partial<Config> = {
   responsive: true,
   displaylogo: false,
   displayModeBar: true,
@@ -47,8 +47,12 @@ function getSectorValues(
       return sector.value;
     case 'trades':
       return sector.tradesNumber;
-    default:
-      return sector.marketCap;
+    case 'nestedItems':
+      return sector.itemsNumber;
+    default: {
+      const exhaustiveCheck: never = dataType;
+      return exhaustiveCheck;
+    }
   }
 }
 
@@ -59,8 +63,8 @@ function buildHistogramTraces({
   nativeCurrency,
   currencySign,
   dataType,
-}: HistogramTraceOptions): PlotlyTrace[] {
-  const traces: PlotlyTrace[] = [];
+}: HistogramTraceOptions): Data[] {
+  const traces: Data[] = [];
   if (data.dates.length === 0) return traces;
 
   const startDate = data.dates[0];
@@ -141,8 +145,8 @@ function buildHistogramTraces({
   return traces;
 }
 
-function createUpdateMenus(totalTraceIndex: number | null): Plotly.UpdateMenu[] {
-  const menus: Plotly.UpdateMenu[] = [
+function createUpdateMenus(totalTraceIndex: number | null): NonNullable<Layout['updatemenus']> {
+  const menus: NonNullable<Layout['updatemenus']> = [
     {
       type: 'buttons',
       buttons: [
@@ -201,7 +205,7 @@ function createUpdateMenus(totalTraceIndex: number | null): Plotly.UpdateMenu[] 
   return menus;
 }
 
-function createXAxisLayout(dates: string[]): Plotly.AxisLayout {
+function createXAxisLayout(dates: string[]): NonNullable<Layout['xaxis']> {
   const firstDate = dates[0] ?? '';
   const lastDate = dates[dates.length - 1] ?? '';
 
@@ -234,7 +238,7 @@ function createXAxisLayout(dates: string[]): Plotly.AxisLayout {
   };
 }
 
-function createHistogramLayout(dates: string[], totalTraceIndex: number | null): Plotly.Layout {
+function createHistogramLayout(dates: string[], totalTraceIndex: number | null): Partial<Layout> {
   return {
     showlegend: true,
     legend: {
@@ -286,7 +290,7 @@ function createHistogramLayout(dates: string[], totalTraceIndex: number | null):
 export class HistogramChart implements ChartRenderer<MarketData> {
   private container: HTMLElement | null = null;
   private plotElement: HTMLElement | null = null;
-  private chartData: PlotlyTrace[] = [];
+  private chartData: Data[] = [];
   private isFirstRender = true;
   private fetchController: AbortController | null = null;
 
@@ -403,8 +407,11 @@ export class HistogramChart implements ChartRenderer<MarketData> {
       dataType: config.dataType,
     });
 
-    const filteredChartData = this.chartData.filter(trace =>
-      trace.y.some(value => value !== 0 && Number.isFinite(value)),
+    const filteredChartData = this.chartData.filter(
+      trace =>
+        'y' in trace &&
+        Array.isArray(trace.y) &&
+        trace.y.some(value => value !== 0 && Number.isFinite(value)),
     );
     const totalTraceIndex = filteredChartData.findIndex(trace => trace.name === 'TOTAL');
     const layout = createHistogramLayout(data.dates, totalTraceIndex >= 0 ? totalTraceIndex : null);

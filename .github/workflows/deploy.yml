@@ -2,12 +2,11 @@ name: deploy
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    
     permissions:
       contents: write
 
@@ -15,16 +14,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
-          check-latest: true
-          
+
       - name: Install dependencies
         run: npm ci
-        
+
+      - name: Check
+        run: npm run check && npm run check:ts6
+
       - name: Build
         run: npm run build
-        
+
       - name: Deploy to gh-pages
         run: |
           git config --local user.name 'github-actions[bot]'

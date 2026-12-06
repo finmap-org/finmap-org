@@ -1,5 +1,7 @@
-const STATIC_CACHE = 'finmap-static-v2.5.1';
+const STATIC_CACHE = 'finmap-static-v2.5.2';
 const DATA_CACHE = 'finmap-data-v2.5.0';
+const APP_CACHE_PREFIX = 'finmap-';
+const CURRENT_CACHES = new Set([STATIC_CACHE, DATA_CACHE]);
 
 const STATIC_FILES = [
   '/',
@@ -21,13 +23,6 @@ const MARKET_DATA_URLS = [
   'https://data.finmap.org/',
 ];
 
-const DYNAMIC_DATA_URLS = [
-  'https://news.finmap.org/',
-  'https://en.wikipedia.org',
-  'https://ru.wikipedia.org',
-  'https://tr.wikipedia.org',
-];
-
 self.addEventListener('install', event => {
   event.waitUntil(
     caches
@@ -41,15 +36,17 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     caches
       .keys()
-      .then(cacheNames => {
-        return Promise.all(
-          cacheNames.map(cacheName => {
-            if (cacheName !== STATIC_CACHE && cacheName !== DATA_CACHE) {
-              return caches.delete(cacheName);
-            }
-          }),
-        );
-      })
+      .then(cacheNames =>
+        Promise.all(
+          cacheNames
+            .filter(
+              cacheName =>
+                cacheName.startsWith(APP_CACHE_PREFIX) &&
+                !CURRENT_CACHES.has(cacheName),
+            )
+            .map(cacheName => caches.delete(cacheName)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -57,23 +54,27 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
 
-  if (isStaticAsset(request.url)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
-  } else if (isMarketDataRequest(request.url)) {
-    event.respondWith(staleWhileRevalidate(request, DATA_CACHE));
+  if (request.method !== 'GET') {
+    return;
+  }
+
+  if (isMarketDataRequest(request.url)) {
+    event.respondWith(staleWhileRevalidate(request, DATA_CACHE, event));
   } else if (isDynamicDataRequest(request.url)) {
     event.respondWith(networkFirst(request, DATA_CACHE));
-  } else {
-    event.respondWith(fetch(request));
+  } else if (isStaticAsset(request.url)) {
+    event.respondWith(cacheFirst(request, STATIC_CACHE));
   }
 });
 
 function isStaticAsset(url) {
-  const pathname = new URL(url).pathname;
+  const resourceUrl = new URL(url);
+  const { hostname, pathname, origin } = resourceUrl;
 
   return (
-    STATIC_FILES.includes(pathname) ||
-    url.includes('d3js.org') ||
+    (origin === self.location.origin && STATIC_FILES.includes(pathname)) ||
+    hostname === 'd3js.org' ||
+    hostname.endsWith('.d3js.org') ||
     pathname.endsWith('.js') ||
     pathname.endsWith('.ts') ||
     pathname.endsWith('.css') ||
@@ -83,74 +84,128 @@ function isStaticAsset(url) {
 }
 
 function isMarketDataRequest(url) {
+  const { hostname, pathname } = new URL(url);
+
   return (
-    MARKET_DATA_URLS.some(dataUrl => url.includes(dataUrl)) ||
-    (url.includes('githubusercontent') && url.endsWith('.json'))
+    MARKET_DATA_URLS.some(dataUrl => url.startsWith(dataUrl)) ||
+    (hostname === 'raw.githubusercontent.com' && pathname.endsWith('.json'))
   );
 }
 
 function isDynamicDataRequest(url) {
+  const { hostname } = new URL(url);
+
   return (
-    DYNAMIC_DATA_URLS.some(dataUrl => url.includes(dataUrl)) ||
-    url.includes('wikipedia') ||
-    url.includes('news.finmap.org')
+    hostname === 'news.finmap.org' ||
+    hostname === 'wikipedia.org' ||
+    hostname.endsWith('.wikipedia.org')
   );
 }
 
-async function cacheFirst(request, cacheName) {
+function isCacheableResponse(response) {
+  return response.status === 200 || response.type === 'opaque';
+}
+
+async function openCache(cacheName) {
   try {
-    const cache = await caches.open(cacheName);
-    const cached = await cache.match(request);
-
-    if (cached) {
-      return cached;
-    }
-
-    const response = await fetch(request);
-    if (response.status === 200) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch (error) {
-    const cache = await caches.open(cacheName);
-    return cache.match(request);
+    return await caches.open(cacheName);
+  } catch {
+    return null;
   }
 }
 
-async function staleWhileRevalidate(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cachedResponse = await cache.match(request);
+async function matchCachedResponse(cache, request) {
+  try {
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
+}
 
-  const fetchPromise = fetch(request)
-    .then(networkResponse => {
-      if (networkResponse.status === 200) {
-        cache.put(request, networkResponse.clone());
-      }
-      return networkResponse;
+async function cacheResponse(cache, request, response) {
+  if (!isCacheableResponse(response)) {
+    return;
+  }
+
+  try {
+    await cache.put(request, response.clone());
+  } catch {
+    // Cache write failures must not hide a successful network response.
+  }
+}
+
+function offlineResponse() {
+  return new Response('Offline and no cached response is available.', {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+    },
+  });
+}
+
+async function cacheFirst(request, cacheName) {
+  const cache = await openCache(cacheName);
+  const cachedResponse = cache ? await matchCachedResponse(cache, request) : undefined;
+
+  if (cachedResponse) {
+    return cachedResponse;
+  }
+
+  try {
+    const response = await fetch(request);
+
+    if (cache) {
+      await cacheResponse(cache, request, response);
+    }
+
+    return response;
+  } catch {
+    return offlineResponse();
+  }
+}
+
+function staleWhileRevalidate(request, cacheName, event) {
+  const updatePromise = fetch(request).then(async response => {
+    const cache = await openCache(cacheName);
+
+    if (cache) {
+      await cacheResponse(cache, request, response);
+    }
+
+    return response;
+  });
+
+  event.waitUntil(updatePromise.then(() => undefined, () => undefined));
+
+  return openCache(cacheName)
+    .then(async cache => {
+      const cachedResponse = cache ? await matchCachedResponse(cache, request) : undefined;
+      return cachedResponse ?? updatePromise;
     })
-    .catch(() => cachedResponse);
-
-  return cachedResponse || fetchPromise;
+    .catch(async () => {
+      try {
+        return await updatePromise;
+      } catch {
+        return offlineResponse();
+      }
+    });
 }
 
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request);
+    const cache = await openCache(cacheName);
 
-    if (response.status === 200) {
-      const cache = await caches.open(cacheName);
-      cache.put(request, response.clone());
+    if (cache) {
+      await cacheResponse(cache, request, response);
     }
 
     return response;
-  } catch (error) {
-    const cache = await caches.open(cacheName);
-    const cached = await cache.match(request);
+  } catch {
+    const cache = await openCache(cacheName);
+    const cachedResponse = cache ? await matchCachedResponse(cache, request) : undefined;
 
-    if (cached) {
-      return cached;
-    }
-
-    throw error;
+    return cachedResponse ?? offlineResponse();
   }
 }

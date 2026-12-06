@@ -299,8 +299,10 @@ export async function renderChart(): Promise<void> {
       case 'histogram':
         currentRenderer = new HistogramChart();
         break;
-      default:
-        currentRenderer = new TreemapChart();
+      default: {
+        const exhaustiveCheck: never = config.chartType;
+        throw new Error(`Unsupported chart type: ${exhaustiveCheck}`);
+      }
     }
 
     const filteredData = applyFilters(currentData);
