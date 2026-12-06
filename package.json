@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write \"typescript/**/*.{ts,js,json,html,css}\" \"service-worker.js\" \"eslint.config.mjs\" \"package.json\" \"tsconfig.json\" \".github/workflows/*.yml\"",
-    "format:check": "prettier --check \"typescript/**/*.{ts,js,json,html,css}\" \"service-worker.js\" \"eslint.config.mjs\" \"package.json\" \"tsconfig.json\" \".github/workflows/*.yml\"",
-    "check": "npm run lint && npm run format:check",
-    "fix": "npm run lint:fix && npm run format",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
+    "format": "prettier --write typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "format:check": "prettier --check typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "check": "npm run lint:check && npm run format:check",
+    "fix": "npm run lint && npm run format",
     "build": "tsc",
     "check:ts6": "tsc6 --noEmit"
   },
