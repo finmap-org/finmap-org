@@ -78,7 +78,7 @@ export default [
         },
       ],
       'no-debugger': 'error',
-      complexity: ['warn', 22],
+      'complexity': ['warn', 22],
       'max-depth': ['warn', 4],
       'max-lines': ['warn', 800],
       'max-lines-per-function': ['warn', 120],

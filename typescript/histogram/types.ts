@@ -20,4 +20,3 @@ export interface ExchangeRateData {
 export interface CommodityData {
   [date: string]: number;
 }
-

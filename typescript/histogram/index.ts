@@ -1,10 +1,6 @@
 import type { MarketData } from '../treemap/types.js';
 import type { ChartRenderer, DataType } from '../types.js';
-import type {
-  HistoricalDataResponse,
-  ExchangeRateData,
-  CommodityData,
-} from './types.js';
+import type { HistoricalDataResponse, ExchangeRateData, CommodityData } from './types.js';
 import type { Config, Data, Layout } from 'plotly.js-dist-min';
 import {
   fetchHistoricalData,
@@ -68,9 +64,7 @@ function buildHistogramTraces({
   if (data.dates.length === 0) return traces;
 
   const valueFormat =
-    dataType === 'marketcap' || dataType === 'value'
-      ? `${currencySign}%{y:,.0f}`
-      : '%{y:,.0f}';
+    dataType === 'marketcap' || dataType === 'value' ? `${currencySign}%{y:,.0f}` : '%{y:,.0f}';
 
   const startDate = data.dates[0];
   const endDate = data.dates[data.dates.length - 1];
@@ -150,9 +144,7 @@ function buildHistogramTraces({
   return traces;
 }
 
-function createUpdateMenus(
-  totalTraceIndex: number | null,
-): NonNullable<Layout['updatemenus']> {
+function createUpdateMenus(totalTraceIndex: number | null): NonNullable<Layout['updatemenus']> {
   const menus: NonNullable<Layout['updatemenus']> = [
     {
       type: 'buttons',
@@ -245,10 +237,7 @@ function createXAxisLayout(dates: string[]): NonNullable<Layout['xaxis']> {
   };
 }
 
-function createHistogramLayout(
-  dates: string[],
-  totalTraceIndex: number | null,
-): Partial<Layout> {
+function createHistogramLayout(dates: string[], totalTraceIndex: number | null): Partial<Layout> {
   return {
     showlegend: true,
     legend: {

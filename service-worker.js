@@ -40,9 +40,7 @@ self.addEventListener('activate', event => {
         Promise.all(
           cacheNames
             .filter(
-              cacheName =>
-                cacheName.startsWith(APP_CACHE_PREFIX) &&
-                !CURRENT_CACHES.has(cacheName),
+              cacheName => cacheName.startsWith(APP_CACHE_PREFIX) && !CURRENT_CACHES.has(cacheName),
             )
             .map(cacheName => caches.delete(cacheName)),
         ),
@@ -176,7 +174,12 @@ function staleWhileRevalidate(request, cacheName, event) {
     return response;
   });
 
-  event.waitUntil(updatePromise.then(() => undefined, () => undefined));
+  event.waitUntil(
+    updatePromise.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
 
   return openCache(cacheName)
     .then(async cache => {
