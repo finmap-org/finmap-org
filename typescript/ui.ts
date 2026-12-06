@@ -301,7 +301,7 @@ export async function renderChart(): Promise<void> {
         break;
       default: {
         const exhaustiveCheck: never = config.chartType;
-        throw new Error(`Unsupported chart type: ${exhaustiveCheck}`);
+        throw new Error(exhaustiveCheck);
       }
     }
 

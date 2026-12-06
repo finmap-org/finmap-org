@@ -271,14 +271,14 @@ function createHistogramLayout(
       showgrid: true,
     },
     yaxis2: {
-      title: 'Currency Rate',
+      title: { text: 'Currency Rate' },
       overlaying: 'y',
       visible: false,
       fixedrange: true,
       side: 'left',
     },
     yaxis3: {
-      title: 'Oil prices',
+      title: { text: 'Oil prices' },
       overlaying: 'y',
       visible: false,
       fixedrange: true,
