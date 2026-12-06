@@ -91,8 +91,12 @@ function getValueByDataType(sector: HistoricalSector, dataType: DataType, index:
       return sector.value[index] || 0;
     case 'trades':
       return sector.tradesNumber[index] || 0;
-    default:
-      return sector.marketCap[index] || 0;
+    case 'nestedItems':
+      return sector.itemsNumber[index] || 0;
+    default: {
+      const exhaustiveCheck: never = dataType;
+      return exhaustiveCheck;
+    }
   }
 }
 

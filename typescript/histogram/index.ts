@@ -145,7 +145,9 @@ function buildHistogramTraces({
   return traces;
 }
 
-function createUpdateMenus(totalTraceIndex: number | null): NonNullable<Layout['updatemenus']> {
+function createUpdateMenus(
+  totalTraceIndex: number | null,
+): NonNullable<Layout['updatemenus']> {
   const menus: NonNullable<Layout['updatemenus']> = [
     {
       type: 'buttons',
@@ -238,7 +240,10 @@ function createXAxisLayout(dates: string[]): NonNullable<Layout['xaxis']> {
   };
 }
 
-function createHistogramLayout(dates: string[], totalTraceIndex: number | null): Partial<Layout> {
+function createHistogramLayout(
+  dates: string[],
+  totalTraceIndex: number | null,
+): Partial<Layout> {
   return {
     showlegend: true,
     legend: {
