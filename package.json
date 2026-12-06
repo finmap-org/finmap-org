@@ -1,12 +1,14 @@
 {
+  "name": "finmap-org",
+  "version": "1.0.0",
+  "private": true,
   "scripts": {
-    "clean": "rimraf js",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write \"typescript/**/*.{ts,js,json,html,css}\"",
-    "format:check": "prettier --check \"typescript/**/*.{ts,js,json,html,css}\"",
-    "check": "npm run lint && npm run format:check",
-    "fix": "npm run lint:fix && npm run format",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
+    "format": "prettier --write typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "format:check": "prettier --check typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "check": "npm run lint:check && npm run format:check",
+    "fix": "npm run lint && npm run format",
     "build": "tsc",
     "check:ts6": "tsc6 --noEmit"
   },
@@ -19,8 +21,8 @@
     "globals": "^17.15.0",
     "eslint-config-prettier": "^10.1.9",
     "prettier": "^3.10.2",
-    "rimraf": "^6.1.4",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "@typescript/native": "npm:typescript@^7.0.2"
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "plotly.js-dist-min": "4.3.1"
   }
 }
