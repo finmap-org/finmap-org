@@ -67,6 +67,11 @@ function buildHistogramTraces({
   const traces: Data[] = [];
   if (data.dates.length === 0) return traces;
 
+  const valueFormat =
+    dataType === 'marketcap' || dataType === 'value'
+      ? `${currencySign}%{y:,.0f}`
+      : '%{y:,.0f}';
+
   const startDate = data.dates[0];
   const endDate = data.dates[data.dates.length - 1];
   if (!startDate || !endDate) return traces;
@@ -121,7 +126,7 @@ function buildHistogramTraces({
       stackgroup: 'one',
       connectgaps: true,
       hoverinfo: 'all',
-      hovertemplate: `%{x|%x}<br>${currencySign}%{y:,.0f}<br>%{fullData.name}<extra></extra>`,
+      hovertemplate: `%{x|%x}<br>${valueFormat}<br>%{fullData.name}<extra></extra>`,
       x: data.dates,
       y: values,
     });
@@ -136,7 +141,7 @@ function buildHistogramTraces({
     fillcolor: 'rgba(0, 0, 0, 0.7)',
     x: data.dates,
     y: calculateTotalValues(data, dataType),
-    hovertemplate: `%{x|%x}<br>${currencySign}%{y:,.0f}<br>%{fullData.name}<extra></extra>`,
+    hovertemplate: `%{x|%x}<br>${valueFormat}<br>%{fullData.name}<extra></extra>`,
     hoverinfo: 'all',
     visible: false,
     showlegend: false,
