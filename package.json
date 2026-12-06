@@ -1,0 +1,28 @@
+{
+  "name": "finmap-org",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
+    "format": "prettier --write typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "format:check": "prettier --check typescript service-worker.js eslint.config.mjs package.json tsconfig.json .github/workflows",
+    "check": "npm run lint:check && npm run format:check",
+    "fix": "npm run lint && npm run format",
+    "build": "tsc",
+    "check:ts6": "tsc6 --noEmit"
+  },
+  "devDependencies": {
+    "@types/d3": "^7.4.3",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^10.16.0",
+    "@eslint/js": "^10.0.1",
+    "globals": "^17.15.0",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "plotly.js-dist-min": "4.3.1"
+  }
+}
