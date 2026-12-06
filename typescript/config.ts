@@ -52,7 +52,7 @@ export const EXCHANGE_INFO = {
     nativeCurrency: 'RUB' as const,
     dataRepo: 'data-russia',
     minDate: '2011-12-19',
-    maxDate: '2026-11-20',
+    maxDate: null,
     marketOpenHour: 8,
     updateFrequencyMinutes: 15,
     region: 'russia',
