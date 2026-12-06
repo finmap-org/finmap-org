@@ -278,9 +278,9 @@ export class OverlayComponent {
 
   destroy(): void {
     this.abortFetch();
-    this.eventListeners.forEach((entry, key) => {
+    for (const key of this.eventListeners.keys()) {
       this.removeEventListener(key);
-    });
+    }
     this.eventListeners.clear();
     document.body.style.overflow = 'auto';
   }

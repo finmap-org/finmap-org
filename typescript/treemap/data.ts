@@ -84,8 +84,10 @@ export function getValueForDataType(item: MarketData): number {
       return item.numTrades;
     case 'nestedItems':
       return item.nestedItemsCount;
-    default:
-      return item.marketCap;
+    default: {
+      const exhaustiveCheck: never = config.dataType;
+      return exhaustiveCheck;
+    }
   }
 }
 
