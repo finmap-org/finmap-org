@@ -1,0 +1,10 @@
+{
+  "telemetry.editStats.enabled": false,
+  "telemetry.feedback.enabled": false,
+  "telemetry.telemetryLevel": "off",
+  "editor.tabSize": 2,
+  "terminal.integrated.defaultProfile.linux": "bash",
+  "files.eol": "\n",
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/@typescript/native"
+}
